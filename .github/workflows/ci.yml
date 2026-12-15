@@ -1,0 +1,139 @@
+name: Helpdesk CI
+
+on:
+  push:
+    branches: [quangdh]
+  pull_request:
+    branches: [quangdh]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend / PHPUnit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: BackEnd-LV
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      RAG_MODE: search
+      OPENAI_API_KEY: ''
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP 8.2 and Composer
+        uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
+        with:
+          php-version: '8.2'
+          extensions: ctype, curl, dom, fileinfo, mbstring, pdo_sqlite, sqlite3, xml, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate Composer manifest and lockfile
+        run: composer validate --strict
+
+      - name: Locate Composer download cache
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-php-8.2-composer-${{ hashFiles('BackEnd-LV/composer.lock') }}
+          restore-keys: ${{ runner.os }}-php-8.2-composer-
+
+      - name: Install locked backend dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare isolated test environment
+        id: prepare
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force --no-interaction
+          php artisan config:clear --no-interaction
+          mkdir -p build/test-results
+
+      - name: Run backend unit tests
+        run: php vendor/bin/phpunit --testsuite=Unit --log-junit build/test-results/unit.xml
+
+      - name: Run backend feature tests
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: php vendor/bin/phpunit --testsuite=Feature --log-junit build/test-results/feature.xml
+
+      - name: Upload backend test reports
+        if: ${{ !cancelled() && hashFiles('BackEnd-LV/build/test-results/*.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: backend-test-results
+          path: BackEnd-LV/build/test-results/*.xml
+          if-no-files-found: error
+          retention-days: 7
+
+  frontend:
+    name: Frontend / lint, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: FrontEnd-RJ
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up pinned Node.js and npm cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: FrontEnd-RJ/.node-version
+          cache: npm
+          cache-dependency-path: FrontEnd-RJ/package-lock.json
+
+      - name: Install locked frontend dependencies
+        run: npm ci
+
+      - name: Lint frontend
+        run: npm run lint
+
+      - name: Run frontend unit tests with JUnit report
+        run: npm run test:ci
+
+      - name: Build React application
+        run: npm run build
+
+      - name: Upload frontend test report
+        if: ${{ !cancelled() && hashFiles('FrontEnd-RJ/test-results/*.xml') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: frontend-test-results
+          path: FrontEnd-RJ/test-results/*.xml
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload React build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: frontend-dist-${{ github.sha }}
+          path: FrontEnd-RJ/dist/
+          if-no-files-found: error
+          retention-days: 7
