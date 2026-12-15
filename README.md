@@ -6,7 +6,7 @@ IT Helpdesk Management System là ứng dụng web nội bộ hỗ trợ doanh n
 
 Hệ thống hướng đến việc thay thế quy trình tiếp nhận yêu cầu qua tin nhắn, điện thoại hoặc email rời rạc bằng một quy trình tập trung, có trạng thái rõ ràng, có lịch sử xử lý và có thể thống kê. Qua đó, nhân viên biết yêu cầu của mình đang ở đâu, kỹ thuật viên quản lý được khối lượng công việc, còn quản trị viên có dữ liệu để đánh giá chất lượng hỗ trợ.
 
-Đây là tài liệu định hướng tổng thể của dự án backend Laravel. README mô tả phạm vi nghiệp vụ, kiến trúc, công nghệ, mô hình dữ liệu, API, quy tắc bảo mật, kế hoạch kiểm thử và lộ trình phát triển. Một số nội dung trong tài liệu là thiết kế mục tiêu và sẽ được hiện thực theo từng giai đoạn.
+README mô tả thiết kế của cả Laravel API và React SPA. Mục 2 ghi nhận những gì đã có trong mã nguồn. Khi viết API hoặc tích hợp giao diện, dùng [đặc tả API](docs/API_SPECIFICATION.md) để tra quyền, request, response và mã lỗi của từng thao tác.
 
 ## Mục lục
 
@@ -38,21 +38,18 @@ Hệ thống hướng đến việc thay thế quy trình tiếp nhận yêu c�
 
 ## 2. Trạng thái hiện tại
 
-Backend đã được khởi tạo bằng **PHP 8.2 và Laravel 12** trực tiếp tại thư mục `BackEnd-LV`. Project hiện là bộ khung Laravel mặc định, đã cài dependency bằng Composer, tạo application key và chưa có mã nguồn nghiệp vụ Helpdesk.
+| Thành phần | Hiện có trong workspace | Việc cần làm tiếp |
+|---|---|---|
+| Backend | `BackEnd-LV` chạy Laravel 12 với PHP `^8.2`. Có 37 endpoint `/api/v1` cho xác thực JWT, quản trị, vòng đời ticket, Trợ lý IT và nhập Word. Swagger UI ở `/docs` trong môi trường local. | Dashboard và bốn thao tác mở rộng trong đặc tả API. |
+| Cơ sở dữ liệu | Backend và cấu hình mẫu dùng PostgreSQL. Có migration cho chín bảng nghiệp vụ ở mục 10 và các bảng cache, queue. | Nếu database từng chạy migration Laravel mặc định, đối chiếu bảng `users` hiện có trước khi áp dụng bộ migration nghiệp vụ. |
+| Chatbot RAG | Có ba bảng tri thức, API hỏi đáp/đọc nguồn, sáu bài mẫu và chuyển bản nháp sang ticket. Admin có màn hình tải Word `.docx`, xem trước, sửa và duyệt vào kho. pgvector `1.0.0` chạy trên PostgreSQL `18.6`. | Đặt API key và lập chỉ mục chế độ `openai` để bật embedding cùng sinh câu trả lời. Mặc định local dùng `search`, trích nguyên văn tài liệu. |
+| Tài khoản | Seeder tạo dữ liệu danh mục, phòng ban, vai trò và tài khoản `admin` khi có `HELPDESK_ADMIN_PASSWORD`. | Tạo thêm tài khoản `EMPLOYEE` và `TECHNICIAN` qua API quản trị khi cần thử phân quyền. |
+| Frontend | `FrontEnd-RJ` có giao diện React kết nối Laravel cho đăng nhập, quản lý ticket và quản trị theo vai trò. | Báo cáo chuyên sâu phụ thuộc vào các route dashboard đang được đề xuất. |
+| Kiểm thử | Có kiểm thử tích hợp cho JWT, quản trị người dùng, vòng đời ticket và độ bao phủ OpenAPI. | Bổ sung các ca kiểm thử theo các chức năng tiếp theo. |
 
-Frontend được giữ nguyên tại thư mục `FrontEnd-RJ`, nằm ngang hàng với `BackEnd-LV`. Frontend sử dụng React JavaScript và Vite, hiện mới là bộ khung giao diện mặc định và chưa cài dependency.
+Các controller hiện đọc trực tiếp các trường API cho phép ghi. PostgreSQL áp dụng ràng buộc dữ liệu, còn middleware, Policy và controller xử lý xác thực, quyền và nghiệp vụ. Phòng ban và danh mục có controller riêng.
 
-Các thành phần backend đã có:
-
-- PHP 8.2.
-- Laravel Framework 12.69.1.
-- Eloquent ORM và Query Builder.
-- Laravel Validation, Middleware, Policies và Gates.
-- Composer để quản lý dependency.
-- PHPUnit và Mockery phục vụ kiểm thử.
-- Cấu trúc migration, seeder và factory của Laravel.
-
-> **Lưu ý:** Laravel skeleton đang dùng SQLite để kiểm tra khởi tạo. Cơ sở dữ liệu chính thức của dự án vẫn là PostgreSQL và sẽ được cấu hình ở giai đoạn nền tảng. Thư mục Spring Boot cũ `BackEnd-SB` được giữ lại để đối chiếu, nhưng không còn là backend chính thức.
+Trong lần rà soát này, chín migration nghiệp vụ và đặc tả API đang ở working tree, chưa được Git theo dõi. Khi chia sẻ phiên bản thiết kế, cần đưa các tệp này và thay đổi thay thế migration người dùng vào cùng phiên bản để người khác tái tạo đúng schema.
 
 ## 3. Xác định đề tài
 
@@ -73,12 +70,12 @@ Trong doanh nghiệp, nhân viên thường gặp các vấn đề như lỗi m�
 - Không có lịch sử để tra cứu khi sự cố lặp lại.
 - Người quản lý thiếu dữ liệu để đánh giá hiệu suất và chất lượng hỗ trợ.
 
-Hệ thống Helpdesk giải quyết bài toán trên bằng cách chuẩn hóa mỗi yêu cầu thành một ticket, sau đó quản lý ticket theo vòng đời từ lúc được tạo đến khi đóng.
+Hệ thống Helpdesk ghi nhận mỗi yêu cầu thành một ticket và theo dõi đến khi hoàn tất hoặc hủy.
 
 ### 3.3. Mục tiêu
 
 - Xây dựng một cổng tiếp nhận yêu cầu CNTT tập trung.
-- Chuẩn hóa quy trình tạo, phân công, xử lý và đóng ticket.
+- Chuẩn hóa quy trình tạo, phân công, phản hồi và hoàn tất ticket.
 - Phân quyền rõ ràng giữa nhân viên, kỹ thuật viên và quản trị viên.
 - Lưu lại đầy đủ trao đổi và lịch sử thay đổi của ticket.
 - Hỗ trợ tìm kiếm, lọc, sắp xếp và phân trang dữ liệu.
@@ -96,18 +93,21 @@ Là người gửi yêu cầu hỗ trợ.
 - Tạo ticket mới.
 - Xem danh sách và trạng thái các ticket do mình tạo.
 - Bổ sung nội dung hoặc phản hồi cho kỹ thuật viên.
-- Xác nhận kết quả xử lý hoặc yêu cầu mở lại ticket theo quy định.
+- Hủy yêu cầu của mình khi còn ở `NEW` hoặc `ASSIGNED`, kèm lý do. Nếu sự cố tiếp diễn sau khi ticket hoàn tất, tạo yêu cầu mới.
 
 ### 4.2. Kỹ thuật viên - TECHNICIAN
 
 Là người tiếp nhận và xử lý yêu cầu CNTT.
 
-- Xem các ticket được phân công hoặc ticket chưa có người nhận.
+- Xem các ticket được phân công. Hàng đợi ticket chưa có người nhận dùng phạm vi đề xuất ở mục 24.
+- Không có chatbot và chức năng tạo yêu cầu ticket. Menu, nút tạo yêu cầu và URL trực tiếp đều bị chặn; backend từ chối API tương ứng. Tài khoản có vai trò ADMIN vẫn giữ quyền admin.
 - Tiếp nhận ticket nếu có quyền.
-- Cập nhật trạng thái, mức độ ưu tiên và nội dung xử lý.
+- Cập nhật trạng thái và nội dung xử lý qua bình luận/ghi chú. Không sửa thông tin ticket (tiêu đề, mô tả, danh mục, ưu tiên, hạn xử lý), kể cả ticket do chính technician tạo; tài khoản có ADMIN giữ quyền sửa.
 - Trao đổi với người gửi qua bình luận.
+- Số bình luận chưa đọc hiển thị cạnh tiêu đề ở danh sách ticket, công việc, hàng đợi và yêu cầu gần đây, tự cập nhật theo lô qua `GET /api/v1/tickets/comment-updates`. Dùng chung mốc đã đọc với trang chi tiết; mở danh sách không đánh dấu đã đọc. Mỗi lần tối đa 100 ticket, chỉ trả số theo quyền xem và bỏ qua tin tự gửi.
+- Chi tiết ticket tự cập nhật trao đổi mỗi 4 giây (15 giây khi tab bị ẩn). Nút **Tải lại ticket** hiển thị số tin chưa đọc theo quyền xem, bỏ qua tin do chính mình gửi. Đọc đầu danh sách mới nhất trên tab đang được chọn sẽ xóa số chưa đọc; nút tải lại đưa về trang tin mới và cuộn đến phần trao đổi. Giữ nguyên bản nháp và trang bình luận cũ khi có tin đến. Mốc đọc lưu riêng mỗi tài khoản/ticket trong tab bằng `sessionStorage`, giữ khi F5, chưa đồng bộ giữa tab hoặc thiết bị. Không cần cài thêm dịch vụ WebSocket hay tạo bảng dữ liệu.
 - Ghi chú nội bộ dành riêng cho bộ phận hỗ trợ.
-- Chuyển giao ticket cho kỹ thuật viên khác khi cần.
+- Chuyển giao ticket cho kỹ thuật viên khác khi cần bằng danh sách thả xuống gồm các kỹ thuật viên đang hoạt động, loại trừ người đang phụ trách. Danh sách chỉ trả ID, tên và phòng ban qua `GET /api/v1/tickets/{id}/assignees` cho admin hoặc technician đang phụ trách ticket đang hoạt động.
 - Theo dõi công việc cá nhân và các ticket sắp hoặc đã quá hạn.
 
 ### 4.3. Quản trị viên - ADMIN
@@ -126,19 +126,21 @@ Là người quản trị hệ thống và điều phối hoạt động Helpdes
 | Chức năng | EMPLOYEE | TECHNICIAN | ADMIN |
 |---|:---:|:---:|:---:|
 | Đăng nhập, xem hồ sơ cá nhân | Có | Có | Có |
-| Tạo ticket | Có | Có | Có |
+| Tạo ticket | Có | Không | Có |
+| Chatbot và đọc nguồn chatbot | Có | Không | Có |
 | Xem ticket do mình tạo | Có | Có | Có |
 | Xem ticket được phân công | Không | Có | Có |
-| Xem toàn bộ ticket | Không | Theo phạm vi | Có |
-| Bình luận công khai | Có | Có | Có |
-| Tạo ghi chú nội bộ | Không | Có | Có |
-| Nhận hoặc chuyển giao ticket | Không | Có | Có |
-| Thay đổi trạng thái ticket | Hạn chế | Có | Có |
+| Xem toàn bộ ticket | Không | Không | Có |
+| Bình luận công khai trên ticket đang hoạt động | Ticket mình tạo | Theo phạm vi tham gia | Có |
+| Xem và tạo ghi chú nội bộ | Không | Theo phạm vi hỗ trợ | Có |
+| Nhận hoặc chuyển giao ticket | Không | Theo chính sách hàng đợi ở mục 24 | Có |
+| Sửa thông tin ticket | Ticket mình tạo ở NEW/ASSIGNED | Không | Ticket đang hoạt động |
+| Thay đổi trạng thái ticket | Hủy ticket mình tạo ở `NEW` hoặc `ASSIGNED` | Theo phân công và mục 6 | Theo mục 6 |
 | Quản lý người dùng và vai trò | Không | Không | Có |
 | Quản lý phòng ban | Không | Không | Có |
 | Quản lý danh mục | Không | Không | Có |
 | Xem dashboard cá nhân | Có | Có | Có |
-| Xem báo cáo toàn hệ thống | Không | Hạn chế | Có |
+| Xem báo cáo toàn hệ thống | Không | Chỉ xem hiệu suất cá nhân | Có |
 
 Quyền thực tế phải được kiểm tra ở backend. Việc ẩn nút trên giao diện chỉ giúp cải thiện trải nghiệm, không được xem là một cơ chế bảo mật.
 
@@ -177,7 +179,7 @@ Quyền thực tế phải được kiểm tra ở backend. Việc ẩn nút tr�
    - Mức độ ưu tiên dùng enum cố định trong MVP.
 
 6. **Dashboard và thống kê**
-   - Số lượng ticket theo trạng thái, danh mục và mức ưu tiên.
+   - Số lượng ticket theo trạng thái, danh mục và mức ưu tiên. Đặc tả đã có API cho hai nhóm đầu. Cách trả số liệu theo mức ưu tiên còn cần bổ sung ở mục 24.
    - Số ticket mới, đang xử lý, đã hoàn thành và quá hạn.
    - Khối lượng ticket theo kỹ thuật viên.
    - Thời gian phản hồi và thời gian xử lý trung bình.
@@ -192,7 +194,7 @@ Quyền thực tế phải được kiểm tra ở backend. Việc ẩn nút tr�
 - Thông báo thời gian thực bằng WebSocket hoặc Server-Sent Events.
 - Chính sách SLA theo mức ưu tiên hoặc danh mục.
 - Tự động phân công kỹ thuật viên theo danh mục và tải công việc.
-- Kho bài viết hướng dẫn và câu hỏi thường gặp.
+- Kho bài viết hướng dẫn và câu hỏi thường gặp. [Thiết kế đề xuất cho Trợ lý IT sử dụng RAG](docs/CHATBOT_RAG.md)
 - Đăng nhập một lần bằng Google Workspace, Microsoft Entra ID hoặc LDAP.
 - Tích hợp kênh tiếp nhận từ email, Microsoft Teams hoặc Slack.
 - Xuất báo cáo Excel/PDF.
@@ -216,7 +218,7 @@ Các chức năng ngoài phạm vi có thể được phát triển sau nhưng k
 |---|---|
 | Hiệu năng | API danh sách thông thường phản hồi dưới 2 giây với dữ liệu demo; mọi danh sách lớn đều phân trang phía server. |
 | Tính đúng đắn | Chuyển trạng thái, phân công và ghi lịch sử phải thành công hoặc thất bại cùng nhau trong một transaction. |
-| Bảo mật | Chỉ login và refresh được truy cập không cần access token; quyền được kiểm tra ở backend và mật khẩu/token dài hạn không lưu dạng rõ. |
+| Bảo mật | Trong API nghiệp vụ `/api/v1`, chỉ login và refresh được gọi khi chưa có access token. Backend kiểm tra quyền và lưu mật khẩu cùng token dài hạn dưới dạng hash. |
 | Khả dụng | Lỗi được hiển thị rõ ràng, không làm mất dữ liệu form; giao diện có loading, empty và error state. |
 | Tương thích | Giao diện hoạt động trên các phiên bản hiện hành của Chrome, Edge và Firefox; responsive từ mobile đến desktop. |
 | Bảo trì | Backend tuân theo mô hình MC + API Resource của Laravel, dùng Form Request, migration và test cho nghiệp vụ quan trọng. |
@@ -231,20 +233,19 @@ Các chức năng ngoài phạm vi có thể được phát triển sau nhưng k
 
 ```mermaid
 stateDiagram-v2
-    [*] --> NEW: Nhân viên tạo ticket
-    NEW --> ASSIGNED: Phân công kỹ thuật viên
-    NEW --> CANCELLED: Người gửi hủy
+    [*] --> NEW: Tạo ticket
+    NEW --> ASSIGNED: Gán kỹ thuật viên
+    NEW --> CANCELLED: Người gửi hoặc admin hủy
     ASSIGNED --> IN_PROGRESS: Bắt đầu xử lý
     ASSIGNED --> NEW: Hủy phân công
-    IN_PROGRESS --> WAITING_RESPONSE: Chờ người gửi phản hồi
-    WAITING_RESPONSE --> IN_PROGRESS: Đã nhận phản hồi
-    IN_PROGRESS --> RESOLVED: Đề xuất hoàn tất
-    RESOLVED --> CLOSED: Người gửi xác nhận hoặc tự động đóng
-    RESOLVED --> IN_PROGRESS: Mở lại do chưa đạt yêu cầu
-    NEW --> CANCELLED: Admin hủy
-    ASSIGNED --> CANCELLED: Admin hủy
+    IN_PROGRESS --> WAITING_FOR_USER: Cần thêm thông tin
+    WAITING_FOR_USER --> IN_PROGRESS: Tiếp tục xử lý
+    IN_PROGRESS --> COMPLETED: Hoàn tất xử lý
+    ASSIGNED --> CANCELLED: Người gửi hoặc admin hủy
+    IN_PROGRESS --> CANCELLED: Admin hủy
+    WAITING_FOR_USER --> CANCELLED: Admin hủy
     CANCELLED --> [*]
-    CLOSED --> [*]
+    COMPLETED --> [*]
 ```
 
 ### 6.2. Ý nghĩa trạng thái
@@ -254,9 +255,8 @@ stateDiagram-v2
 | `NEW` | Ticket vừa được tạo, chưa có người phụ trách. |
 | `ASSIGNED` | Ticket đã được phân công nhưng kỹ thuật viên chưa bắt đầu xử lý. |
 | `IN_PROGRESS` | Kỹ thuật viên đang xử lý. |
-| `WAITING_RESPONSE` | Đang chờ người gửi cung cấp thêm thông tin hoặc xác nhận. |
-| `RESOLVED` | Kỹ thuật viên đã đưa ra giải pháp và chờ xác nhận. |
-| `CLOSED` | Ticket đã hoàn tất và kết thúc quy trình. |
+| `WAITING_FOR_USER` | Đang chờ người gửi cung cấp thêm thông tin. |
+| `COMPLETED` | Đã hoàn tất xử lý. Backend ghi thời điểm hoàn tất vào `resolved_at`. |
 | `CANCELLED` | Ticket bị hủy và không tiếp tục xử lý. |
 
 ### 6.3. Mức độ ưu tiên gợi ý
@@ -268,19 +268,19 @@ stateDiagram-v2
 | `HIGH` | Công việc quan trọng bị gián đoạn. | Người dùng không đăng nhập được hệ thống nghiệp vụ. |
 | `URGENT` | Sự cố nghiêm trọng, ảnh hưởng diện rộng hoặc hoạt động kinh doanh. | Mất mạng toàn công ty, dịch vụ chính ngừng hoạt động. |
 
-Mức ưu tiên nên được lưu trong bảng cấu hình để quản trị viên có thể thay đổi tên, thứ tự, màu hiển thị và thời hạn SLA mà không cần sửa mã nguồn.
+MVP dùng bốn giá trị cố định này trong API và enum Laravel. Bảng cấu hình mức ưu tiên và SLA thuộc phạm vi mở rộng.
 
 ### 6.4. Quy tắc nghiệp vụ quan trọng
 
 - Mỗi ticket phải có đúng một người tạo, một danh mục và một mức ưu tiên.
 - Một ticket có thể chưa có kỹ thuật viên khi mới tạo, nhưng chỉ có tối đa một người phụ trách chính tại một thời điểm.
-- Mọi lần thay đổi trạng thái hoặc người phụ trách phải tạo bản ghi lịch sử.
+- Phân công từ `NEW` đồng thời đặt người phụ trách và chuyển sang `ASSIGNED`. Hủy phân công từ `ASSIGNED` đồng thời xóa người phụ trách và đưa ticket về `NEW`. Hai thao tác này đi qua endpoint `/assignee`. Khi hai kỹ thuật viên cùng nhận một ticket, chỉ một lượt nhận thành công. Kiểm tra lại trạng thái và quyền tại thời điểm ghi, cập nhật ticket và lịch sử trong cùng transaction.
 - Người dùng thông thường chỉ được xem ticket do mình tạo, trừ khi được cấp quyền khác.
-- Kỹ thuật viên chỉ được xem ticket thuộc phạm vi được giao hoặc phạm vi nhóm hỗ trợ theo cấu hình.
+- Kỹ thuật viên xem được ticket mình tạo hoặc được giao. Phạm vi hàng đợi ticket chưa nhận cần chốt ở mục 24.
 - Chỉ kỹ thuật viên hoặc quản trị viên được tạo ghi chú nội bộ.
 - Người gửi không được chỉnh sửa nội dung gốc sau khi ticket đã bắt đầu xử lý; thông tin bổ sung được gửi dưới dạng bình luận.
-- Chỉ ticket ở trạng thái `RESOLVED` mới được chuyển sang `CLOSED`.
-- Ticket `CLOSED` hoặc `CANCELLED` không được cập nhật nghiệp vụ, trừ thao tác mở lại có kiểm soát.
+- Hủy ticket phải có lý do. Người gửi được hủy ticket của mình ở `NEW` hoặc `ASSIGNED`. Admin được hủy ở mọi trạng thái đang hoạt động. Quyền hủy của kỹ thuật viên còn chờ quyết định ở mục 24.
+- `COMPLETED` và `CANCELLED` là trạng thái cuối, chỉ cho phép đọc ticket, trao đổi và lịch sử theo quyền. Sự cố tiếp diễn được ghi nhận bằng ticket mới.
 - Mỗi người dùng thuộc một phòng ban và phải có ít nhất một vai trò.
 - Không xóa cứng ticket và lịch sử xử lý. Dữ liệu danh mục đang được sử dụng nên chuyển sang trạng thái ngừng hoạt động thay vì xóa.
 - Backend phải tự lấy danh tính người thao tác từ thông tin xác thực, không nhận `createdBy` hoặc `updatedBy` tùy ý từ client.
@@ -373,7 +373,9 @@ React SPA
 Backend và frontend được tách thành hai thư mục độc lập, nằm ngang hàng trong thư mục dự án.
 
 ```text
-ITHelpdeskManagement/
+IT-HelpDeskManagement/
+|-- README.md
+|-- docs/API_SPECIFICATION.md          # Hợp đồng API dự kiến
 |-- BackEnd-LV/                        # Laravel REST API
 |   |-- app/
 |   |   |-- Enums/                     # Trạng thái và hằng số nghiệp vụ
@@ -397,9 +399,7 @@ ITHelpdeskManagement/
 |   |   |-- Feature/
 |   |   `-- Unit/
 |   |-- artisan
-|   |-- composer.json
-|   `-- README.md
-|-- BackEnd-SB/                        # Backend cũ, chỉ giữ để đối chiếu
+|   `-- composer.json
 `-- FrontEnd-RJ/                      # React JavaScript + Vite
     |-- public/
     |-- src/
@@ -422,7 +422,7 @@ Các thư mục nghiệp vụ như `api`, `components`, `layouts`, `pages`, `rou
 
 | Công nghệ | Vai trò | Trạng thái |
 |---|---|---|
-| PHP 8.2 | Ngôn ngữ backend | Đã có |
+| PHP `^8.2` | Ngôn ngữ backend | Yêu cầu của Composer |
 | Laravel 12.69.1 | Web framework và nền tảng ứng dụng | Đã có |
 | Laravel Routing và Controller | Xây dựng REST API | Đã có |
 | Eloquent ORM / Query Builder | Ánh xạ và truy cập dữ liệu | Đã có |
@@ -430,9 +430,9 @@ Các thư mục nghiệp vụ như `api`, `components`, `layouts`, `pages`, `rou
 | Middleware, Policies và Gates | Xác thực và phân quyền | Đã có trong framework |
 | API Resources | Chuẩn hóa JSON response | Đã có trong framework |
 | PostgreSQL PDO Driver | Kết nối PostgreSQL | Cần cấu hình |
-| JWT library | Access token và refresh token cho xác thực SPA | Dự kiến bổ sung |
+| `firebase/php-jwt` | Access token và refresh token cho xác thực SPA | Đã có |
 | Laravel Migration | Quản lý phiên bản schema | Đã có trong framework |
-| OpenAPI/Swagger package | Tài liệu và giao diện thử API | Dự kiến bổ sung |
+| OpenAPI và `swagger-api/swagger-ui` | Tài liệu và giao diện thử API local | Đã có |
 
 ### 9.2. Frontend
 
@@ -449,13 +449,14 @@ Các thư mục nghiệp vụ như `api`, `components`, `layouts`, `pages`, `rou
 | TanStack Query | Quản lý server state, cache và loading state |
 | Recharts | Biểu đồ dashboard |
 
-Chỉ nên chọn một UI library và một validation library để giao diện nhất quán và tránh tăng kích thước bundle không cần thiết.
+React và Vite đã được khai báo trong `FrontEnd-RJ/package.json`. Các thư viện giao diện, điều hướng, quản lý dữ liệu và kiểm thử còn lại là lựa chọn dự kiến.
 
 ### 9.3. Cơ sở dữ liệu và hạ tầng
 
 | Công nghệ | Vai trò |
 |---|---|
 | PostgreSQL | Cơ sở dữ liệu quan hệ chính |
+| pgvector | Extension PostgreSQL lưu và tìm kiếm vector embedding cho RAG. Môi trường local đã bật phiên bản `1.0.0`. |
 | Docker / Docker Compose | Chuẩn hóa môi trường phát triển và triển khai |
 | Composer | Quản lý dependency và autoload backend |
 | Git | Quản lý phiên bản mã nguồn |
@@ -469,8 +470,8 @@ Chỉ nên chọn một UI library và một validation library để giao diệ
 | Mockery | Giả lập dependency trong unit test |
 | Laravel HTTP Tests | Kiểm thử controller/API và middleware |
 | Model Factory / RefreshDatabase | Tạo dữ liệu và cô lập database test |
-| Vitest | Unit test frontend |
-| React Testing Library | Kiểm thử component theo hành vi người dùng |
+| Node.js `node:test` và `node:assert/strict` | Unit test frontend cho phiên đăng nhập, quyền, phân trang và mốc đọc bình luận; chạy bằng `npm test` |
+| React Testing Library | Dự kiến bổ sung khi kiểm thử component; hiện chưa cài đặt |
 
 ## 10. Thiết kế cơ sở dữ liệu
 
@@ -488,12 +489,14 @@ Mô hình dữ liệu nghiệp vụ của MVP sử dụng **9 bảng cốt lõi*
 8. `ticket_histories`
 9. `refresh_tokens`
 
-Các migration mặc định được tạo cùng Laravel hiện chỉ phục vụ việc kiểm tra bộ khung bằng SQLite. Trước khi kết nối PostgreSQL, nhóm sẽ điều chỉnh hoặc thay thế chúng theo schema bên dưới. Các bảng hạ tầng như `sessions`, `cache`, `jobs` chỉ được giữ nếu chọn database làm driver tương ứng và không được tính vào 9 bảng nghiệp vụ của ERD.
+Bộ migration nghiệp vụ hiện có trong [thư mục migrations](BackEnd-LV/database/migrations). Migration cache và queue tạo các bảng hạ tầng riêng. Bộ migration hiện tại chưa tạo bảng `sessions` mà `.env.example` cần khi dùng `SESSION_DRIVER=database`. Mục 15 hướng dẫn dùng session file khi chạy bộ khung trên máy cá nhân.
+
+Phần chatbot bổ sung `knowledge_articles`, `knowledge_article_versions` và `knowledge_chunks` trong cùng database, đưa tổng số bảng nghiệp vụ lên 12. Migration `2026_12_13_000001_create_knowledge_tables.php` tạo ba bảng cùng ràng buộc và chỉ mục GIN trên PostgreSQL. Cấu trúc nằm ở mục 10.6. SQLite phục vụ kiểm thử cô lập, còn truy vấn vector và full-text được kiểm tra trên PostgreSQL.
 
 Các dữ liệu có tập giá trị nhỏ và ít thay đổi được lưu bằng enum trong mã nguồn:
 
 - `TicketPriority`: `LOW`, `MEDIUM`, `HIGH`, `URGENT`.
-- `TicketStatus`: `NEW`, `ASSIGNED`, `IN_PROGRESS`, `WAITING_RESPONSE`, `RESOLVED`, `CLOSED`, `CANCELLED`.
+- `TicketStatus`: `NEW`, `ASSIGNED`, `IN_PROGRESS`, `WAITING_FOR_USER`, `COMPLETED`, `CANCELLED`.
 
 Ba vai trò hệ thống `EMPLOYEE`, `TECHNICIAN`, `ADMIN` được lưu trong bảng `roles`. Quyền của từng role được định nghĩa bằng middleware và Laravel Policy/Gate; chưa cần bảng permission riêng. README và mã nguồn sử dụng thống nhất ba giá trị này, không thêm tiền tố `ROLE_`.
 
@@ -501,7 +504,7 @@ Các nguyên tắc chung:
 
 - PostgreSQL là hệ quản trị cơ sở dữ liệu chính.
 - Khóa chính dùng `BIGINT` tự tăng.
-- Bảng nghiệp vụ có `created_at` và `updated_at`.
+- Các bảng dùng timestamp theo ERD. Ví dụ, `roles` không có timestamp, `user_roles` có `assigned_at`, còn `ticket_histories` và `refresh_tokens` chỉ có `created_at`. Khi viết model, cấu hình Eloquent tương ứng.
 - Mã phòng ban, email, username, tên role, mã danh mục, mã ticket và token hash có unique constraint phù hợp.
 - Không xóa cứng user, category, ticket và lịch sử; dùng trạng thái hoạt động hoặc trạng thái nghiệp vụ.
 - Schema được tạo và cập nhật bằng Laravel Migration.
@@ -538,7 +541,9 @@ erDiagram
         varchar email UK
         varchar password_hash
         varchar full_name
+        varchar phone
         boolean is_active
+        timestamp last_login_at
         timestamp created_at
         timestamp updated_at
     }
@@ -655,7 +660,7 @@ Lưu các vai trò hệ thống dùng bởi middleware và Laravel Policy/Gate.
 | `name` | `VARCHAR(50)` | `EMPLOYEE`, `TECHNICIAN`, `ADMIN`; duy nhất. |
 | `description` | `VARCHAR(255)` | Mô tả vai trò. |
 
-Các role được tạo bằng migration và không cho đổi `name` tùy ý vì mã nguồn bảo mật phụ thuộc vào các giá trị này.
+Migration hiện tạo cấu trúc bảng. Seeder ở mục 16 sẽ khởi tạo ba tên vai trò cố định để Policy và dữ liệu dùng chung một bộ giá trị.
 
 #### 10.3.4. `user_roles` - Vai trò người dùng
 
@@ -700,10 +705,10 @@ MVP chỉ hỗ trợ danh mục một cấp. Quan hệ danh mục cha-con đư�
 | `description` | `TEXT` | Mô tả chi tiết. |
 | `status` | `VARCHAR(30)` | Giá trị thuộc `TicketStatus`, được kiểm tra bằng enum và validation trong Laravel. |
 | `priority` | `VARCHAR(30)` | Giá trị thuộc `TicketPriority`, được kiểm tra bằng enum và validation trong Laravel. |
-| `first_responded_at` | `TIMESTAMPTZ` | Phản hồi đầu tiên của kỹ thuật viên. |
-| `resolved_at` | `TIMESTAMPTZ` | Thời điểm giải quyết. |
-| `closed_at` | `TIMESTAMPTZ` | Thời điểm đóng. |
-| `due_at` | `TIMESTAMPTZ` | Hạn xử lý nếu áp dụng quy tắc đơn giản. |
+| `first_responded_at` | `TIMESTAMPTZ` | Mốc phản hồi đầu tiên, có thể null. Sự kiện dùng để ghi mốc cần chốt ở mục 24. |
+| `resolved_at` | `TIMESTAMPTZ` | Ghi khi chuyển sang `COMPLETED`, API trả `resolvedAt`. |
+| `closed_at` | `TIMESTAMPTZ` | Cột nullable còn trong migration. Để null trong MVP, API không xuất trường này. |
+| `due_at` | `TIMESTAMPTZ` | Hạn xử lý tùy chọn do người có quyền đặt. Ticket đang hoạt động có hạn trước thời điểm truy vấn được tính là quá hạn. |
 | `created_at` | `TIMESTAMPTZ` | Thời điểm tạo. |
 | `updated_at` | `TIMESTAMPTZ` | Thời điểm cập nhật. |
 
@@ -721,7 +726,7 @@ Lưu phản hồi giữa người gửi và kỹ thuật viên, đồng thời h
 | `created_at` | `TIMESTAMPTZ` | Thời điểm tạo. |
 | `updated_at` | `TIMESTAMPTZ` | Thời điểm cập nhật. |
 
-Backend phải loại bỏ ghi chú nội bộ khỏi response dành cho employee.
+Backend lọc ghi chú nội bộ theo quyền trên ticket trước khi phân trang và đếm tổng. Áp dụng cùng phạm vi cho lịch sử để nội dung ghi chú không lộ qua timeline.
 
 #### 10.3.8. `ticket_histories` - Lịch sử xử lý
 
@@ -786,16 +791,125 @@ Các bảng dưới đây **không thuộc MVP** và chỉ được thêm khi ch
 
 Nguyên tắc mở rộng là chỉ tạo bảng khi có use case, API, giao diện và kiểm thử tương ứng. Điều này giúp schema luôn phản ánh chức năng thực tế thay vì chuẩn bị quá nhiều cấu trúc chưa dùng.
 
+### 10.6. Thiết kế ba bảng cho chatbot RAG
+
+Kho tri thức dùng chung database PostgreSQL với hệ thống ticket. Bài viết có danh tính ổn định, mỗi lần duyệt nội dung có một phiên bản, mỗi phiên bản được chia thành nhiều đoạn để truy xuất. Các cấu trúc dưới đây đã được triển khai bằng Laravel Migration. Quy trình hỏi đáp và chuyển sang ticket được mô tả trong [đặc tả chatbot RAG](docs/CHATBOT_RAG.md).
+
+#### 10.6.1. `knowledge_articles` - Bài viết và quyền đọc
+
+| Trường | Kiểu gợi ý | Ràng buộc / ý nghĩa |
+|---|---|---|
+| `id` | `BIGINT` | Khóa chính tự tăng. |
+| `code` | `VARCHAR(50)` | Mã duy nhất, ổn định qua các phiên bản để nhận diện bài. |
+| `category_id` | `BIGINT` | FK đến `categories`, có thể null nếu bài áp dụng chung. |
+| `visibility` | `VARCHAR(30)` | Bắt buộc, một trong `ALL_AUTHENTICATED` hoặc `SUPPORT_ONLY`. Giá trị khởi tạo đề xuất là `SUPPORT_ONLY`, người duyệt chọn phạm vi khi công bố. |
+| `published_version_id` | `BIGINT` | Phiên bản đang công bố, có thể null khi bài chưa xuất bản. Phải thuộc chính bài này và đã sẵn sàng truy xuất. |
+| `created_by` | `BIGINT` | FK đến `users`, người tạo bài. |
+| `withdrawn_at` | `TIMESTAMPTZ` | Có thể null. Khi có giá trị, bài đã bị thu hồi và được loại khỏi truy xuất. |
+| `created_at`, `updated_at` | `TIMESTAMPTZ` | Thời điểm tạo và cập nhật thông tin bài. |
+
+Phạm vi `ALL_AUTHENTICATED` cho phép người dùng có quyền chatbot đọc bài sau khi đăng nhập. `SUPPORT_ONLY` giữ nhãn dành cho bộ phận hỗ trợ; với phân quyền hiện tại, chỉ admin được tra cứu nhóm này qua chatbot. API hỏi đáp và đọc nguồn từ chối tài khoản có TECHNICIAN mà không có ADMIN trước khi tra cứu tài liệu. Backend đọc quyền từ bài và vai trò hiện hành ở cả bước tìm kiếm lẫn bước mở nguồn trích dẫn.
+
+#### 10.6.2. `knowledge_article_versions` - Nội dung và trạng thái lập chỉ mục
+
+| Trường | Kiểu gợi ý | Ràng buộc / ý nghĩa |
+|---|---|---|
+| `id` | `BIGINT` | Khóa chính tự tăng. |
+| `article_id` | `BIGINT` | FK đến `knowledge_articles`, bắt buộc. |
+| `version_number` | `INTEGER` | Số phiên bản dương, duy nhất trong một bài. |
+| `title` | `VARCHAR(200)` | Tiêu đề của phiên bản được dùng khi hiển thị và trích dẫn. |
+| `content` | `TEXT` | Nội dung hướng dẫn dạng Markdown, bắt buộc. |
+| `keywords` | `JSONB` | Mảng từ khóa, mã lỗi, tên sản phẩm. Mặc định `[]`. |
+| `applies_to` | `JSONB` | Điều kiện áp dụng như hệ điều hành, thiết bị, phiên bản phần mềm. Mặc định `{}`. |
+| `content_hash` | `CHAR(64)` | SHA-256 của toàn bộ dữ liệu đầu vào lập chỉ mục, gồm tiêu đề, nội dung, từ khóa và điều kiện áp dụng đã chuẩn hóa. |
+| `status` | `VARCHAR(20)` | Một trong `DRAFT` hoặc `APPROVED`. |
+| `index_status` | `VARCHAR(20)` | Một trong `PENDING`, `PROCESSING`, `READY`, `FAILED`. Theo dõi tác vụ chia đoạn và tạo embedding. |
+| `created_by` | `BIGINT` | FK đến `users`, người biên soạn phiên bản. |
+| `approved_by` | `BIGINT` | FK đến `users`, có thể null khi còn nháp. Bắt buộc với phiên bản đã duyệt. |
+| `approved_at` | `TIMESTAMPTZ` | Thời điểm duyệt, bắt buộc khi `status=APPROVED`. |
+| `indexed_at` | `TIMESTAMPTZ` | Thời điểm mọi đoạn đã lập chỉ mục thành công, bắt buộc khi `index_status=READY`. |
+| `source_filename` | `VARCHAR(255)`, nullable | Tên file Word do admin tải, phục vụ đối chiếu nguồn. |
+| `source_sha256` | `CHAR(64)`, nullable | Checksum file Word gốc để kiểm tra lần tải được thử lại. |
+| `import_key` | `UUID`, nullable, unique | Mã lần tải. Gửi lại cùng mã và cùng file nhận lại cùng bản nháp. |
+| `import_warnings` | `JSON`, nullable | Thông báo về ảnh, chú thích, sửa đổi hoặc các thành phần cần admin đối chiếu. |
+| `created_at`, `updated_at` | `TIMESTAMPTZ` | Thời điểm tạo và cập nhật phiên bản. |
+
+Sau khi duyệt, thay đổi dữ liệu đầu vào lập chỉ mục tạo phiên bản mới để truy vết đúng nội dung đã dùng. Người duyệt là `ADMIN`. Thông tin người biên soạn và người duyệt do backend lấy từ phiên đăng nhập. Tác vụ queue cập nhật riêng trạng thái lập chỉ mục và chỉ công bố sau khi toàn bộ đoạn đã sẵn sàng.
+
+#### 10.6.3. `knowledge_chunks` - Đoạn tài liệu và vector embedding
+
+| Trường | Kiểu gợi ý | Ràng buộc / ý nghĩa |
+|---|---|---|
+| `id` | `BIGINT` | Khóa chính tự tăng. |
+| `article_version_id` | `BIGINT` | FK đến `knowledge_article_versions`, bắt buộc. |
+| `chunk_index` | `INTEGER` | Thứ tự đoạn từ 0 trong phiên bản. |
+| `section_key` | `VARCHAR(150)` | Mã đề mục để mở đúng vị trí trong nguồn. Nhiều đoạn có thể cùng đề mục. |
+| `section_title` | `VARCHAR(200)` | Tiêu đề đề mục hiển thị bên cạnh trích dẫn. |
+| `content` | `TEXT` | Văn bản của đoạn sau khi chia, bắt buộc. |
+| `embedding` | `VECTOR(1536)`, nullable | Vector do mô hình embedding tạo. Chế độ `search` để null, chế độ `openai` lập chỉ mục vector 1.536 chiều. |
+| `embedding_model` | `VARCHAR(100)` | Định danh mô hình tạo vector, bắt buộc để bảo đảm câu hỏi và tài liệu dùng cùng mô hình. |
+| `search_vector` | `TSVECTOR` | Worker tạo dữ liệu tìm từ khóa từ tiêu đề, đề mục, từ khóa và nội dung đã chuẩn hóa dấu tiếng Việt trong cùng phiên bản. |
+| `created_at` | `TIMESTAMPTZ` | Thời điểm tạo đoạn. |
+
+Tìm kiếm kết hợp kết quả từ khóa và kết quả vector rồi chọn các đoạn phù hợp. Độ dài vector câu hỏi phải khớp `VECTOR(1536)` và định danh mô hình phải khớp các đoạn được tìm. Khi thay mô hình hoặc cách chia đoạn, lập chỉ mục lại qua phiên bản mới và chuyển phiên bản công bố sau khi hoàn tất. Nếu đổi số chiều, cần migration tương ứng cho cột vector và chỉ mục.
+
+#### 10.6.4. Quan hệ, ràng buộc và chỉ mục
+
+```mermaid
+erDiagram
+    CATEGORIES o|--o{ KNOWLEDGE_ARTICLES : classifies
+    USERS ||--o{ KNOWLEDGE_ARTICLES : creates
+    KNOWLEDGE_ARTICLES ||--o{ KNOWLEDGE_ARTICLE_VERSIONS : contains
+    USERS ||--o{ KNOWLEDGE_ARTICLE_VERSIONS : authors
+    USERS o|--o{ KNOWLEDGE_ARTICLE_VERSIONS : approves
+    KNOWLEDGE_ARTICLE_VERSIONS ||--o{ KNOWLEDGE_CHUNKS : contains
+```
+
+| Thành phần | Ràng buộc / chỉ mục đề xuất |
+|---|---|
+| Danh tính bài | `UNIQUE(code)` trên `knowledge_articles`. |
+| Số phiên bản | `UNIQUE(article_id, version_number)`, `CHECK(version_number > 0)`. |
+| Phiên bản công bố | Tạo FK sau khi cả hai bảng bài và phiên bản đã tồn tại. Dùng FK ghép `(id, published_version_id)` đến `(article_id, id)` của bảng phiên bản cùng `UNIQUE(article_id, id)` để bảo đảm phiên bản thuộc đúng bài. |
+| Thứ tự đoạn | `UNIQUE(article_version_id, chunk_index)`, `CHECK(chunk_index >= 0)`. |
+| Giá trị trạng thái | Dùng enum trong Laravel kết hợp `CHECK` cho `visibility`, `status`, `index_status` và các cặp trạng thái/thời điểm bắt buộc. |
+| Tìm kiếm từ khóa | GIN trên `search_vector`. Khởi đầu thử nghiệm với cấu hình văn bản `simple` để giữ mã lỗi và từ sản phẩm, đo lại chất lượng trên câu hỏi tiếng Việt. |
+| Tìm kiếm ngữ nghĩa | Khởi đầu bằng tìm cosine chính xác trên tập bài nhỏ. Bổ sung HNSW với `vector_cosine_ops` khi kết quả đo cho thấy cần tối ưu. |
+| Tra cứu quan hệ | B-tree cho `category_id`, `article_id`, `article_version_id` và các FK người dùng theo nhu cầu truy vấn. |
+
+Điều kiện lấy đoạn là bài còn hiệu lực, người dùng có quyền đọc, phiên bản khớp `published_version_id`, `status=APPROVED` và `index_status=READY`. Áp dụng điều kiện này cho cả truy vấn từ khóa lẫn vector, đồng thời kiểm tra lại khi mở nguồn. Nếu sử dụng HNSW, đo lại số kết quả hợp lệ sau lọc quyền để hiệu chỉnh truy vấn.
+
+Worker lập chỉ mục được chạy sau khi transaction duyệt bài đã commit. Khóa xử lý theo phiên bản, dùng ràng buộc thứ tự đoạn để xử lý retry và kiểm tra hash, mô hình trước khi tái sử dụng kết quả. Khi công bố, khóa bản ghi bài, xác nhận quyền công bố và độ đầy đủ của các đoạn trong cùng transaction. Tác vụ của phiên bản cũ hoàn thành muộn phải giữ nguyên phiên bản mới hơn đã công bố. Thu hồi bài hoặc thu hẹp quyền đọc có hiệu lực ngay ở điều kiện truy xuất.
+
+### 10.7. Database local và hai kết nối pgAdmin
+
+Kết quả kiểm tra ngày 13/12/2026 qua cấu hình Laravel và dịch vụ Windows xác nhận backend kết nối `127.0.0.1:5432`, database `IT-helpdeskManagement`, PostgreSQL `18.6`. Dịch vụ là `postgresql-x64-18`, thư mục dữ liệu `F:\posgresql\data`. Extension `vector` có phiên bản `1.0.0`.
+
+Trong cấu hình pgAdmin của máy phát triển, hai kết nối có tên `PostgreSQL 17` và `PostgreSQL 18` đều dùng host `localhost`, port `5432`. Vì cùng trỏ đến dịch vụ PostgreSQL 18 ở địa chỉ đó, hai mục cùng hiển thị database `IT-helpdeskManagement`. Tên kết nối là nhãn người dùng đặt trong pgAdmin. Có thể đổi nhãn `PostgreSQL 17` để phản ánh đúng server thực tế. [Cách pgAdmin đặt tên và cấu hình host/port](https://www.pgadmin.org/docs/pgadmin4/latest/server_dialog.html)
+
+Khi kiểm tra môi trường khác, nhận diện server bằng host, port và kết quả truy vấn bên dưới. Các PostgreSQL instance độc lập có thể chứa database trùng tên và dữ liệu riêng. [Tổ chức database trong PostgreSQL](https://www.postgresql.org/docs/18/managing-databases.html)
+
+```sql
+SELECT current_database() AS database_name,
+       current_setting('server_version') AS server_version,
+       inet_server_addr() AS server_address,
+       inet_server_port() AS server_port;
+```
+
 ## 11. Thiết kế REST API dự kiến
 
 ### 11.1. Quy ước chung
+
+Hợp đồng chi tiết gồm 32 endpoint chính. Mục 10 của đặc tả còn ghi bốn endpoint bổ sung cho hồ sơ, danh mục và xóa phòng ban trống. Khi làm màn hình sửa hồ sơ hoặc quản lý danh mục, cần tính cả các thao tác bổ sung tương ứng. [Đặc tả API](docs/API_SPECIFICATION.md)
+
+Swagger mô tả 37 endpoint đã triển khai, bao gồm danh sách người nhận bàn giao, số bình luận chưa đọc theo lô, hỏi đáp, đọc nguồn và năm thao tác nhập/duyệt Word dành cho admin. [OpenAPI](BackEnd-LV/docs/openapi.yaml)
 
 - Base URL: `/api/v1`.
 - Dữ liệu trao đổi: `application/json`.
 - Tên tài nguyên dùng danh từ số nhiều, ví dụ `/tickets`.
 - Sử dụng đúng HTTP method và status code.
 - Thời gian trả về theo chuẩn ISO 8601.
-- API danh sách hỗ trợ `page`, `size`, `sort` và các tham số lọc.
+- API danh sách dùng `page` bắt đầu từ 0, mặc định `size=20`, tối đa 100. Nếu dùng paginator của Laravel, backend chuyển sang trang bắt đầu từ 1 khi truy vấn và chuyển lại khi trả JSON.
+- Tên trường JSON dùng camelCase, tên cột dùng snake_case. Dữ liệu không hợp lệ trả `422`. JSON sai cú pháp trả `400`.
 - Không trả Eloquent Model trực tiếp; dùng API Resource để kiểm soát response.
 - Không trả password hash, token hash hoặc thông tin nội bộ cho client.
 
@@ -829,7 +943,7 @@ Nguyên tắc mở rộng là chỉ tạo bảng khi có use case, API, giao di�
 Chiến lược tải trang chi tiết ticket:
 
 - `GET /api/v1/tickets/{id}` chỉ trả thông tin cốt lõi của ticket cùng thông tin tóm tắt về requester, assignee và category; không nhúng toàn bộ comments hoặc history.
-- `GET /api/v1/tickets/{id}/comments` trả danh sách comments có phân trang. Backend tự loại ghi chú nội bộ khi người gọi là `EMPLOYEE`.
+- `GET /api/v1/tickets/{id}/comments` trả danh sách comments có phân trang theo quyền đọc ghi chú nội bộ trên ticket ở mục 10.3.7.
 - `GET /api/v1/tickets/{id}/history` trả timeline có phân trang và được gọi khi người dùng mở khu vực lịch sử.
 - Khi mở trang chi tiết, frontend gọi API chi tiết ticket và trang comments đầu tiên song song. History được tải riêng khi cần. Cách này giữ response chi tiết gọn, hỗ trợ phân trang và tránh tải toàn bộ dữ liệu trao đổi/lịch sử của ticket lâu năm.
 
@@ -852,7 +966,7 @@ GET /api/v1/tickets?keyword=printer&status=IN_PROGRESS&priority=HIGH
 | `GET` | `/api/v1/roles` | Lấy danh sách vai trò hệ thống. |
 | `GET/POST` | `/api/v1/departments` | Danh sách / tạo phòng ban. |
 | `GET/PATCH` | `/api/v1/departments/{id}` | Xem / cập nhật phòng ban. |
-| `GET/POST` | `/api/v1/categories` | Quản lý danh mục. |
+| `GET/POST` | `/api/v1/categories` | Admin quản trị. Form tạo ticket của mọi vai trò cần đọc được danh mục đang hoạt động qua GET. |
 
 #### Dashboard
 
@@ -904,7 +1018,7 @@ GET /api/v1/tickets?keyword=printer&status=IN_PROGRESS&priority=HIGH
 
 ```json
 {
-  "status": 400,
+  "status": 422,
   "code": "VALIDATION_ERROR",
   "message": "Dữ liệu không hợp lệ",
   "errors": [
@@ -925,7 +1039,7 @@ Các mã lỗi nghiệp vụ nên ổn định, ví dụ `TICKET_NOT_FOUND`, `IN
 ### 12.1. Màn hình chính
 
 - Đăng nhập.
-- Quên/đổi mật khẩu nếu triển khai.
+- Đổi mật khẩu khi đã đăng nhập. Khôi phục mật khẩu bị quên thuộc phạm vi mở rộng.
 - Dashboard theo vai trò.
 - Danh sách ticket với tìm kiếm, bộ lọc, sắp xếp và phân trang.
 - Form tạo ticket.
@@ -969,10 +1083,11 @@ Phương án phù hợp với React SPA là JWT:
 - Access token có thời gian sống ngắn, ví dụ 15 phút.
 - Refresh token có thời gian sống dài hơn, ví dụ 7 ngày.
 - Access token gửi trong header `Authorization: Bearer <token>`.
+- React lưu cặp token trong `sessionStorage` của tab để giữ đăng nhập khi tải lại trang. Khi khởi động, xác minh hồ sơ và quyền qua `GET /auth/me`, refresh nếu access token hết hạn. Workspace chỉ mở sau khi khôi phục thành công. Nếu API tạm mất kết nối, giữ token để người dùng thử lại; token không hợp lệ hoặc tài khoản bị khóa được xóa khỏi phiên frontend.
 - Khi access token hết hạn, frontend dùng refresh token để yêu cầu token mới.
-- Refresh token được xoay vòng sau mỗi lần sử dụng; token cũ bị thu hồi.
+- Mỗi lần refresh hợp lệ thu hồi token cũ và cấp token mới trong cùng transaction. Hai request đồng thời dùng cùng token chỉ được cấp tối đa một cặp token mới.
 - Logout thu hồi refresh token trong database và xóa token ở frontend.
-- Đổi mật khẩu hoặc khóa tài khoản phải thu hồi toàn bộ refresh token của tài khoản.
+- Đổi mật khẩu hoặc khóa tài khoản phải thu hồi toàn bộ refresh token của tài khoản. Backend kiểm tra trạng thái hoạt động và quyền hiện tại khi xử lý mỗi request. Đặc tả logout thu hồi refresh token. Nếu cần vô hiệu hóa ngay cả access token đang còn hạn sau logout hoặc đổi mật khẩu, phải chốt cơ chế trước khi triển khai JWT.
 - Không ghi token vào log.
 
 Database chỉ lưu hash của refresh token. Giá trị token rõ chỉ được gửi cho client lúc phát hành và không xuất hiện trong log.
@@ -1004,6 +1119,7 @@ APP_ENV=local
 APP_DEBUG=true
 APP_URL=http://localhost:8000
 FRONTEND_URL=http://localhost:5173
+SESSION_DRIVER=file
 
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
@@ -1017,7 +1133,7 @@ JWT_ACCESS_TTL=15
 JWT_REFRESH_TTL=10080
 ```
 
-`JWT_ACCESS_TTL` và `JWT_REFRESH_TTL` được tính bằng phút. Tên biến có thể được điều chỉnh theo thư viện JWT được chọn nhưng hợp đồng access/refresh token phải được giữ nguyên.
+`FRONTEND_URL` giới hạn origin của React SPA. Hai biến TTL của JWT tính bằng phút. Trong `local`, ứng dụng dùng khóa ký dẫn xuất từ `APP_KEY` khi `JWT_SECRET` để trống. Môi trường triển khai cần đặt `JWT_SECRET` ngẫu nhiên, dài ít nhất 32 byte.
 
 Môi trường Laravel gợi ý:
 
@@ -1027,40 +1143,52 @@ Môi trường Laravel gợi ý:
 
 ## 15. Hướng dẫn chạy dự án
 
-Backend Laravel hiện có thể chạy bằng cấu hình SQLite mặc định. Để chạy toàn bộ hệ thống theo thiết kế, cần cấu hình PostgreSQL và triển khai các module nghiệp vụ ở các giai đoạn tiếp theo.
+Các bước dưới đây khởi động API Laravel trên PostgreSQL, Swagger UI và giao diện mẫu React.
 
 ### 15.1. Yêu cầu
 
 - PHP 8.2 trở lên.
 - Composer 2.
-- PHP extension `pdo_pgsql` khi chuyển sang PostgreSQL.
-- PostgreSQL.
-- Node.js phiên bản LTS và npm.
+- PHP extension `pdo_sqlite` cho kiểm thử SQLite, `pdo_pgsql` cho PostgreSQL, `zip` và `dom` cho nhập tài liệu Word.
+- PostgreSQL khi chạy migration trên cơ sở dữ liệu đích.
+- Node.js `^20.19.0 || >=22.12.0` theo Vite trong lockfile, cùng npm.
 - Docker Desktop là tùy chọn nếu dùng Docker Compose.
 
 ### 15.2. Backend
 
-Từ thư mục gốc `ITHelpdeskManagement`:
+Mở PowerShell tại thư mục gốc của dự án. Với bản sao mới, tạo `.env` và application key một lần.
 
 ```powershell
 cd BackEnd-LV
 composer install
-Copy-Item .env.example .env
-php artisan key:generate
+if (!(Test-Path .env)) {
+    Copy-Item .env.example .env
+    php artisan key:generate
+}
+```
+
+Điền kết nối PostgreSQL trong `.env` theo mục 14. Nếu đã cấu hình PostgreSQL, dùng ngay cấu hình hiện tại. Nếu `APP_KEY` còn trống, chạy `php artisan key:generate`. Đặt `APP_ENV=local` để mở Swagger.
+
+Đặt `HELPDESK_ADMIN_PASSWORD` trong `.env` local bằng mật khẩu riêng từ 8 ký tự đến 72 byte để tạo admin lần đầu. Có thể bỏ biến đó sau khi seed thành công. Với database đang dùng bảng `users` của Laravel mặc định, cần chuẩn bị chuyển đổi dữ liệu trước khi áp dụng migration nghiệp vụ.
+
+```powershell
+php artisan config:clear
+php artisan migrate
+php artisan db:seed
 php artisan serve
 ```
 
-Nếu file `.env` đã tồn tại và đã có `APP_KEY`, không cần sao chép hoặc tạo key lại. Sau khi chuyển cấu hình sang PostgreSQL, chạy migration bằng:
-
-```powershell
-php artisan migrate
-```
+Mở [Swagger UI](http://localhost:8000/docs) và chọn `POST /auth/login` → **Try it out**. Gửi `login` là `admin` và `password` là mật khẩu đã đặt. Sao chép giá trị `data.accessToken`, chọn **Authorize** và dán token vào ô nhập. Có thể thử `GET /auth/me`, `GET /categories` rồi dùng ID danh mục để gọi `POST /tickets`. Kiểm tra trạng thái ứng dụng tại [health check Laravel](http://localhost:8000/up).
 
 Chạy kiểm thử:
 
 ```powershell
-php artisan test
+composer test:unit     # Unit thuần PHP, không khởi động Laravel và không kết nối database
+composer test:feature  # API/integration với SQLite :memory: theo phpunit.xml
+composer test          # Toàn bộ Unit + Feature
 ```
+
+Có thể chạy trực tiếp `php vendor/bin/phpunit --testsuite=Unit` hoặc `php artisan test`. Các lệnh trên chạy từ `BackEnd-LV`. Xem phạm vi từng bộ test ở [mục 17](#17-chiến-lược-kiểm-thử).
 
 Kiểm tra định dạng mã nguồn:
 
@@ -1070,28 +1198,34 @@ Kiểm tra định dạng mã nguồn:
 
 ### 15.3. Frontend
 
-Từ thư mục gốc `ITHelpdeskManagement`:
+Mở PowerShell thứ hai tại thư mục gốc của dự án.
 
 ```powershell
 cd FrontEnd-RJ
-npm install
+npm ci
 npm run dev
 ```
 
-Địa chỉ local dự kiến:
+Địa chỉ local:
 
 - Frontend: `http://localhost:5173`.
-- Backend API: `http://localhost:8000/api/v1`.
-- OpenAPI/Swagger UI: được bổ sung ở giai đoạn nền tảng.
+- API tại `http://localhost:8000/api/v1`.
+- [Swagger UI](http://localhost:8000/docs) và [OpenAPI YAML](http://localhost:8000/docs/openapi.yaml).
+
+Vite chuyển các yêu cầu `/api/v1` đến Laravel ở cổng 8000. Nếu đổi cổng hoặc triển khai hai ứng dụng khác origin, xem [hướng dẫn cấu hình frontend](FrontEnd-RJ/README.md).
 
 ## 16. Dữ liệu khởi tạo
 
-Migration ban đầu nên tạo:
+Seeder tạo phòng ban, vai trò và danh mục trước khi khởi tạo tài khoản. Chạy lại seeder giữ nguyên các mã và mật khẩu admin hiện có.
 
 - Ba vai trò: `EMPLOYEE`, `TECHNICIAN`, `ADMIN`.
 - Một số phòng ban mẫu: IT, Nhân sự, Kế toán, Kinh doanh.
 - Một số danh mục cơ bản: Phần cứng, Phần mềm, Mạng, Tài khoản, Email, Máy in.
-- Một tài khoản admin ban đầu thuộc phòng IT và được gán `ADMIN`; mật khẩu lấy từ biến môi trường hoặc script seed riêng.
+- Tài khoản `admin` (`admin@helpdesk.local`) thuộc phòng IT và có vai trò `ADMIN` khi đặt `HELPDESK_ADMIN_PASSWORD` trước lần seed đầu tiên.
+
+Để thêm dữ liệu chạy thử trong môi trường local, chạy seeder mặc định để tạo danh mục, phòng ban và vai trò. Sau đó, đặt `HELPDESK_DEMO_EMPLOYEE_PASSWORD`, `HELPDESK_DEMO_TECHNICIAN_PASSWORD` và `HELPDESK_DEMO_ADMIN_PASSWORD` cho lần tạo tài khoản mẫu đầu tiên, rồi chạy `php artisan db:seed --class=HelpdeskDemoSeeder` trong `BackEnd-LV`. Seeder tạo các tài khoản `demo.employee`, `demo.technician`, `demo.admin` và các ticket `DEMO-01` đến `DEMO-07`. Khi chạy lại, mật khẩu và tiến độ ticket đã có được giữ nguyên.
+
+Seeder cũng bổ sung ba kỹ thuật viên `demo.technician02` đến `demo.technician04` thuộc phòng IT và sáu nhân viên `demo.employee02` đến `demo.employee07`. Nhân viên 02–03 thuộc Nhân sự, 04–05 thuộc Kế toán, 06–07 thuộc Kinh doanh. Email dùng dạng `<username>@example.test`. Các tài khoản mới dùng mật khẩu theo biến môi trường tương ứng với vai trò ở lần tạo đầu tiên. Tài khoản hiện có được kiểm tra và tái sử dụng khi chạy lại.
 
 Bốn mức ưu tiên được khai báo bằng enum trong mã nguồn, không tạo bản ghi database ở MVP.
 
@@ -1101,26 +1235,32 @@ Không commit mật khẩu admin thật vào migration hoặc README.
 
 ### 17.1. Unit test
 
-Tập trung vào phương thức Model, Policy và các quy tắc nghiệp vụ được Controller điều phối:
+Đã triển khai trong `BackEnd-LV/tests/Unit`, kế thừa `PHPUnit\Framework\TestCase`. Bộ này không khởi động Laravel, không tạo database, không gọi HTTP/OpenAI. Các Model được tạo trong bộ nhớ và nạp sẵn quan hệ vai trò.
 
-- Tạo ticket hợp lệ và sinh mã ticket.
-- Refresh token hết hạn hoặc đã thu hồi không thể dùng lại.
-- Refresh token được xoay vòng và token cũ bị vô hiệu hóa.
-- Không cho xóa vai trò cuối cùng của một tài khoản.
-- Không cho chuyển trạng thái sai quy trình.
-- Employee không xem được ticket của người khác.
-- Technician chỉ thao tác trong phạm vi được phép.
-- Phân công ticket tạo lịch sử chính xác.
-- Đóng ticket cập nhật đúng mốc thời gian.
+| File test | Quy tắc được kiểm tra |
+|---|---|
+| `Models/TicketStatusTest.php` | Toàn bộ 36 cặp chuyển trạng thái, trạng thái đầu/cuối và chặn sửa ticket đã hoàn tất/hủy với mã lỗi `TICKET_NOT_EDITABLE` |
+| `Models/UserRoleTest.php` | Employee/admin được tạo yêu cầu và dùng chatbot; technician bị chặn, kể cả khi có EMPLOYEE; ADMIN được ưu tiên |
+| `Policies/TicketPolicyTest.php` | Xem/sửa/bình luận công khai và nội bộ, tự nhận, bàn giao, bỏ phân công, đổi trạng thái theo vai trò/người gửi/người phụ trách; mất quyền sau bàn giao |
+| `Rag/RagTextTest.php` | Chuẩn hóa tiếng Việt, biến thể Wi-Fi, giữ mã lỗi, ẩn bí mật kể cả khi xử lý lặp, bỏ metadata khỏi câu trả lời, chia văn bản Unicode tối đa 2.400 ký tự theo đề mục |
+| `Rag/KnowledgeRankerTest.php` | Câu hỏi VPN chọn hướng dẫn kết nối, chỉ dùng bài lỗi 809 khi có mã lỗi; loại chunk chỉ có tiêu đề, câu hỏi chung chung/không liên quan; xếp hạng theo đề mục/metadata, tín hiệu semantic, thứ tự ổn định và tối đa 5 nguồn |
+| `Rag/AnswerValidatorTest.php` | Các outcome hợp lệ, 1–10 phần trả lời, văn bản tối đa 5.000 ký tự Unicode, bắt buộc nguồn cho `answered`, từ chối nguồn bịa hoặc cấu trúc sai |
+
+`KnowledgeRanker` được tách từ `KnowledgeSearch`, `AnswerValidator` được tách từ `Assistant` để kiểm thử độc lập; Laravel tự inject hai lớp này. Điểm số và quy tắc chọn nguồn được giữ nguyên. Dữ liệu RAG trong test là dữ liệu giả, không đọc tài liệu người dùng đã tải lên.
+
+Lưu ý: `TicketPolicy` kiểm tra quyền; `TicketStatus` kiểm tra chuyển trạng thái; `Ticket::ensureEditable()` chặn thao tác trên ticket kết thúc. Phân công/bỏ phân công dùng endpoint assignee riêng, không phải chuyển `NEW → ASSIGNED` qua endpoint status.
 
 ### 17.2. Persistence test
 
 - Kiểm tra truy vấn lọc ticket theo nhiều điều kiện.
 - Kiểm tra phân trang và sắp xếp.
 - Kiểm tra unique constraint và foreign key.
+- Kiểm tra hai lượt tự nhận cùng một ticket trên PostgreSQL. Chỉ một kỹ thuật viên nhận thành công và lịch sử khớp với người thực sự được giao.
 - Có thể dùng SQLite cho test nhanh; các truy vấn phụ thuộc PostgreSQL phải được kiểm tra lại trên PostgreSQL test độc lập.
 
 ### 17.3. Controller/API test
+
+Các ca cần database, middleware hoặc controller nằm trong `tests/Feature`: đăng nhập/JWT và refresh token, quản trị người dùng, tạo/phân công ticket và lịch sử, `resolved_at`, bình luận, phạm vi dữ liệu, chatbot và nhập/duyệt Word. PHPUnit cấu hình SQLite `:memory:`; bộ Unit không thay thế kiểm thử PostgreSQL full-text/pgvector, khóa đồng thời hoặc kiểm thử giao diện trình duyệt.
 
 - Request hợp lệ trả đúng status code và schema.
 - Validation lỗi trả đúng cấu trúc.
@@ -1128,24 +1268,37 @@ Tập trung vào phương thức Model, Policy và các quy tắc nghiệp vụ 
 - Có token nhưng thiếu quyền trả `403 Forbidden`.
 - Tài nguyên không tồn tại trả `404 Not Found`.
 - Xung đột dữ liệu trả `409 Conflict` khi phù hợp.
+- Kiểm tra danh sách, chi tiết, comments, history và dashboard với ticket ngoài phạm vi. Tổng số bản ghi và timeline của người gửi cũng phải loại ghi chú nội bộ.
 
 ### 17.4. Frontend test
 
-- Route guard theo trạng thái đăng nhập.
-- Form tạo ticket và validation.
-- Bộ lọc danh sách ticket.
-- Hiển thị trạng thái loading, lỗi và rỗng.
-- Thao tác cập nhật trạng thái và phân công.
+Chạy từ `FrontEnd-RJ`:
+
+```powershell
+npm test
+npm run lint
+npm run build
+```
+
+Đã triển khai bằng test runner có sẵn của Node.js, không cần cài thêm thư viện:
+
+- `api.test.js`: khôi phục phiên khi F5, refresh đồng thời, logout và phản hồi đến muộn, lỗi mạng, storage bị chặn, lấy nhiều trang và hủy request. `fetch` và `sessionStorage` được giả lập, không gọi backend thật.
+- `apiHelpers.test.js`: mã hóa bộ lọc tiếng Việt/ký tự đặc biệt, giữ `0`/`false`, chuẩn hóa lỗi validation và phản hồi không có body.
+- `helpdesk.test.js`: quyền employee/technician/admin, tự nhận và mất quyền khi bàn giao, ticket kết thúc chỉ đọc, ID chuỗi/số và chữ viết tắt tên tiếng Việt.
+- `commentReadState.test.js`: mốc đã đọc theo tài khoản/ticket, giữ khi F5, ID lớn, phản hồi cũ, storage lỗi và chia sẻ mốc đọc trong bộ nhớ.
+
+Các test này kiểm tra logic JavaScript; kiểm thử React component/DOM, form, điều hướng và end-to-end trên trình duyệt là phần mở rộng tiếp theo.
 
 ### 17.5. Kịch bản kiểm thử end-to-end quan trọng
 
 1. Employee đăng nhập và tạo ticket.
 2. Admin phân công ticket cho technician.
 3. Technician bắt đầu xử lý và yêu cầu thêm thông tin.
-4. Employee phản hồi.
-5. Technician hoàn tất giải pháp.
-6. Employee xác nhận đóng ticket.
-7. Dashboard phản ánh đúng số liệu và thời gian xử lý.
+4. Employee phản hồi công khai. Theo phương án đề xuất ở mục 24, backend đưa ticket về `IN_PROGRESS` trong cùng transaction với bình luận.
+5. Technician hoàn tất giải pháp. Employee xem được kết quả và lịch sử, các thao tác sửa hoặc bình luận tiếp trả `409` trên ticket vừa hoàn tất nếu người dùng vốn có quyền thao tác.
+6. Dashboard tăng số ticket hoàn tất và lấy thời gian xử lý từ `createdAt` đến `resolvedAt`.
+
+Kiểm tra thêm nhánh hủy độc lập. Employee hủy ticket của mình ở `ASSIGNED` kèm lý do, trạng thái thành `CANCELLED`, lịch sử giữ được người hủy và lý do. Ticket này được loại khỏi số quá hạn và thời gian xử lý trung bình của ticket hoàn tất.
 
 ## 18. Logging và giám sát
 
@@ -1213,7 +1366,7 @@ docs(readme): document database relationships
 ### Giai đoạn 1 - Nền tảng backend
 
 - Cấu hình kết nối PostgreSQL và các biến môi trường Laravel.
-- Tạo Eloquent Model, relationship và migration cho `departments`, `users`, `roles`, `user_roles` và `categories`.
+- Kiểm tra bộ migration hiện có trên PostgreSQL trống, sau đó đồng bộ model, relationship, factory và seeder với schema. Kiểm tra tạo được người dùng có phòng ban và ít nhất một vai trò.
 - Tạo enum/cast cho trạng thái và mức ưu tiên.
 - Thiết lập cấu trúc Controller, Form Request, API Resource và Policy theo mô hình MC + API Resource.
 - Thiết lập exception rendering và cấu trúc response lỗi thống nhất.
@@ -1245,7 +1398,7 @@ docs(readme): document database relationships
 - Bình luận và lịch sử.
 - Tìm kiếm, lọc, phân trang.
 
-**Kết quả:** hoàn thành luồng từ tạo đến đóng ticket qua API.
+**Kết quả:** API xử lý được cả hai nhánh kết thúc ở `COMPLETED` hoặc `CANCELLED`.
 
 ### Giai đoạn 4 - Frontend React
 
@@ -1258,28 +1411,17 @@ docs(readme): document database relationships
 
 **Kết quả:** người dùng có thể thực hiện toàn bộ luồng ticket trên giao diện.
 
-### Giai đoạn 5 - Mở rộng sau MVP
+### Giai đoạn 5 - Dashboard và báo cáo MVP
 
-- Upload/download tệp an toàn.
-- Thông báo trong ứng dụng.
-- Email tùy chọn.
-- Đánh giá hài lòng.
-- Cấu hình tự động đóng ticket đã resolved nếu cần.
-
-**Kết quả:** trải nghiệm sử dụng đầy đủ hơn và có dữ liệu đánh giá chất lượng.
-
-### Giai đoạn 6 - Dashboard và báo cáo
-
-- Số liệu theo trạng thái, danh mục và mức ưu tiên.
+- Số liệu theo trạng thái, danh mục và mức ưu tiên sau khi hoàn thiện hợp đồng dashboard ở mục 24.
 - Hiệu suất theo kỹ thuật viên.
 - Thời gian phản hồi và xử lý trung bình.
 - Ticket quá hạn.
 - Bộ lọc theo khoảng thời gian.
-- Xuất dữ liệu nếu còn thời gian.
 
 **Kết quả:** quản trị viên theo dõi được hoạt động hỗ trợ bằng số liệu.
 
-### Giai đoạn 7 - Hoàn thiện và triển khai
+### Giai đoạn 6 - Kiểm thử tích hợp và triển khai MVP
 
 - Bổ sung test cho các luồng quan trọng.
 - Rà soát bảo mật và validation.
@@ -1289,6 +1431,10 @@ docs(readme): document database relationships
 - Chuẩn bị dữ liệu demo, tài liệu API và kịch bản thuyết trình.
 
 **Kết quả:** phiên bản ổn định có thể demo hoặc triển khai.
+
+### Sau MVP
+
+Ưu tiên theo nhu cầu thực tế các chức năng đính kèm tệp, thông báo, email, đánh giá hài lòng và xuất báo cáo ở mục 5.2.
 
 ## 21. Ưu tiên MVP
 
@@ -1335,16 +1481,20 @@ Một chức năng được xem là hoàn thành khi:
 
 ## 24. Các quyết định cần chốt trước khi triển khai sâu
 
-- Kỹ thuật viên được xem ticket toàn bộ hệ thống hay chỉ ticket được giao/thuộc nhóm.
-- Employee có được tự chọn `URGENT` hay mức này chỉ do bộ phận IT xác nhận.
-- Thời gian cho phép mở lại ticket `RESOLVED` hoặc `CLOSED`.
-- Có đưa SLA vào MVP hay chỉ chuẩn bị trường dữ liệu để mở rộng.
-- Có tự động đóng ticket sau một số ngày ở trạng thái `RESOLVED` hay không.
+Các phương án dưới đây là **đề xuất để nhóm duyệt**, theo thứ tự cần dùng khi triển khai.
 
-Những quyết định này ảnh hưởng trực tiếp đến schema, API và phân quyền, vì vậy nhóm nên thống nhất trước khi xây dựng các use case tương ứng.
+Backend hiện áp dụng các phương án đề xuất cho thời hạn access token sau khi đăng xuất, phạm vi kỹ thuật viên, mức `URGENT` và cách ghi nhận phản hồi. Giao diện React dùng các API đã triển khai. Thống kê theo mức ưu tiên thuộc lộ trình ở mục 20.
+
+| Trước khi viết | Quyết định còn mở | Phương án đề xuất cho MVP |
+|---|---|---|
+| Đăng nhập SPA | Giữ phiên sau khi tải lại trang và hiệu lực của access token sau logout/đổi mật khẩu | Đã giữ cặp token trong `sessionStorage` theo tab và khôi phục qua `/auth/me` hoặc `/auth/refresh`. Đăng xuất xóa token đã lưu ngay khi bắt đầu và gọi API thu hồi refresh token. Access token hết hiệu lực theo TTL như hợp đồng hiện tại. |
+| Policy và màn hình phân công | Kỹ thuật viên thấy hàng đợi nào, được chuyển giao và hủy đến đâu? | Cho xem và tự nhận ticket `NEW` chưa có người phụ trách. Chỉ kỹ thuật viên đang phụ trách được chuyển giao ticket đang hoạt động cho kỹ thuật viên khác. Admin điều phối toàn hệ thống. Kỹ thuật viên chỉ được hủy theo quyền người gửi nếu chính họ tạo ticket. Form chuyển giao dùng danh sách người nhận đang hoạt động gồm ID, tên và phòng ban qua `/tickets/{id}/assignees`; `GET /users` vẫn chỉ dành cho admin. |
+| Form tạo và xử lý ticket | Người gửi có được tự chọn `URGENT`? | Người gửi chọn tối đa `HIGH`. Admin được nâng lên `URGENT`. Technician không được sửa thông tin ticket, vẫn xử lý qua trạng thái, bình luận và ghi chú. |
+| Bình luận và dashboard | Phản hồi nào kết thúc chờ và phản hồi nào bắt đầu được tính vào chỉ số? | Bình luận công khai của người gửi khi đang chờ đưa ticket về `IN_PROGRESS`. Phản hồi công khai đầu tiên của người phụ trách hoặc admin cho người gửi ghi `first_responded_at` một lần. Ghi chú nội bộ và thao tác phân công không tính. |
+| Dashboard | Đề xuất dự án yêu cầu thống kê theo mức ưu tiên, nhưng bốn endpoint dashboard hiện chưa trả nhóm số liệu này. | Bổ sung số lượng theo từng mức ưu tiên vào `GET /dashboard/summary`, dùng cùng phạm vi quyền và khoảng thời gian với tổng ticket. |
+
+**Tài liệu cần đồng bộ khi nộp đồ án.** Hình use case còn ghi “Đóng hoặc yêu cầu mở lại ticket” và đề xuất dự án còn bước đóng sau hoàn tất. Khi cập nhật hai tài liệu này, dùng vòng đời ở mục 6 và đặc tả API. [Sơ đồ use case](UseCaseDiagram-ITHelpdesk.png) · [Đề xuất dự án](outputs/PROJECT_PROPOSAL_IT_HELPDESK.docx)
 
 ## 25. Kết luận
 
-Laravel, React và PostgreSQL là bộ công nghệ phù hợp cho hệ thống IT Helpdesk vì đáp ứng tốt các yêu cầu về REST API, nghiệp vụ doanh nghiệp, phân quyền, giao diện quản trị và báo cáo. Hệ thống áp dụng kiến trúc Client-Server tách biệt: Laravel là RESTful API theo mô hình MC + API Resource, còn ReactJS là SPA độc lập quản lý toàn bộ UI/UX. Trọng tâm của dự án không nằm ở số lượng chức năng, mà ở việc xây dựng chắc chắn bốn phần: **vòng đời ticket, phân quyền theo dữ liệu, lịch sử xử lý và khả năng theo dõi bằng dashboard**.
-
-Tài liệu này là định hướng ban đầu. Khi nghiệp vụ thay đổi, README, migration, API contract và test cần được cập nhật đồng bộ để tiếp tục phản ánh đúng trạng thái của dự án.
+Bước triển khai đầu tiên là chạy migration trên PostgreSQL trống, hoàn thiện model và seed được một tài khoản có phòng ban và vai trò. Sau đó, kiểm tra đăng nhập và `GET /api/v1/auth/me` với tài khoản này trước khi nối luồng ticket ở mục 17.5.
