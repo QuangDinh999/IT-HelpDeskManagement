@@ -1,5 +1,5 @@
 # Hệ thống quản lý yêu cầu CNTT - IT Helpdesk Management System
-
+thay doi test CI
 ## 1. Tổng quan
 
 IT Helpdesk Management System là ứng dụng web nội bộ hỗ trợ doanh nghiệp tiếp nhận, phân loại, phân công, theo dõi và đánh giá các yêu cầu hỗ trợ công nghệ thông tin (ticket) của nhân viên.
