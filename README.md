@@ -1233,6 +1233,8 @@ Không commit mật khẩu admin thật vào migration hoặc README.
 
 ## 17. Chiến lược kiểm thử
 
+GitHub Actions đã được cấu hình trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml), chạy khi push hoặc mở/cập nhật PR có nhánh đích `quangdh`. Hai job Laravel PHPUnit và React lint/test/build chạy song song, lưu báo cáo JUnit và bản build React trong 7 ngày. Xem [hướng dẫn CI, trigger và đọc kết quả](docs/CI_CD.md). Workflow hiện không có bước deploy.
+
 ### 17.1. Unit test
 
 Đã triển khai trong `BackEnd-LV/tests/Unit`, kế thừa `PHPUnit\Framework\TestCase`. Bộ này không khởi động Laravel, không tạo database, không gọi HTTP/OpenAI. Các Model được tạo trong bộ nhớ và nạp sẵn quan hệ vai trò.
