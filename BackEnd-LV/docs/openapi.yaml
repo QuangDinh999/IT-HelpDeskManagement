@@ -1,0 +1,1011 @@
+openapi: 3.0.3
+info:
+  title: IT Helpdesk API
+  version: '1.0.0'
+  description: Đăng nhập qua POST /auth/login, sao chép data.accessToken rồi dán vào Authorize để thử các API cần xác thực.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Xác thực
+  - name: Người dùng
+  - name: Phòng ban
+  - name: Danh mục
+  - name: Ticket
+  - name: Trợ lý IT
+paths:
+  /admin/knowledge/documents:
+    get:
+      tags: [Trợ lý IT]
+      summary: Admin liệt kê phiên bản mới nhất của các bài tri thức
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Danh sách tài liệu và metadata phân trang. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Trợ lý IT]
+      summary: Admin tải Word và nhận bản nháp văn bản trích xuất
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, importKey]
+              properties:
+                file: { type: string, format: binary, description: File .docx tối đa 10 MB. }
+                importKey: { type: string, format: uuid, description: Mã cho lần tải để retry cùng file nhận lại cùng bản nháp. }
+      responses:
+        '201': { description: Bản nháp DRAFT có nội dung xem trước và revision. }
+        '200': { description: Bản nháp đã tạo cho cùng importKey và checksum. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: importKey đã dùng cho file khác. }
+        '422': { description: File sai định dạng hoặc vượt giới hạn xử lý. }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: Máy chủ thiếu PHP zip hoặc dom. }
+  /admin/knowledge/documents/{id}:
+    get:
+      tags: [Trợ lý IT]
+      summary: Admin đọc nội dung và trạng thái của tài liệu
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: 'articleId, versionId, title, content, revision, visibility, categoryId, keywords, os, status, indexStatus, warnings và metadata nguồn.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Tài liệu không tồn tại. }
+  /admin/knowledge/documents/{id}/draft:
+    patch:
+      tags: [Trợ lý IT]
+      summary: Admin lưu bản nháp sau khi xem trước
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, title, content, visibility, keywords]
+              properties:
+                revision: { type: string, minLength: 64, maxLength: 64 }
+                title: { type: string, maxLength: 200 }
+                content: { type: string, maxLength: 100000 }
+                visibility: { type: string, enum: [ALL_AUTHENTICATED, SUPPORT_ONLY] }
+                categoryId: { type: integer, nullable: true }
+                keywords: { type: array, maxItems: 30, items: { type: string, maxLength: 64 } }
+                os: { type: string, nullable: true, enum: [Windows, macOS, Linux] }
+      responses:
+        '200': { description: Bản nháp đã lưu và revision mới. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Bản nháp đã thay đổi hoặc đã được duyệt. }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /admin/knowledge/documents/{id}/approve:
+    post:
+      tags: [Trợ lý IT]
+      summary: Admin duyệt và lập chỉ mục hoặc thử lại tác vụ lỗi
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: string, minLength: 64, maxLength: 64 }
+      responses:
+        '200': { description: 'Bản đã duyệt cùng indexStatus. Chỉ READY và được công bố mới được chatbot truy xuất.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Tài liệu thay đổi hoặc đã thu hồi. }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: Cấu hình AI chưa sẵn sàng. }
+  /assistant/answers:
+    post:
+      tags: [Trợ lý IT]
+      summary: Hỏi đáp từ kho tri thức theo quyền người dùng
+      description: Nhân viên và admin được sử dụng. TECHNICIAN không có ADMIN nhận 403 trước khi gọi mô hình hoặc tìm kiếm.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string, maxLength: 2000 }
+                clarification: { type: string, nullable: true, maxLength: 1000 }
+      responses:
+        '200':
+          description: Kết quả answered, needs_clarification hoặc handoff. mode cho biết search hay openai. parts chứa text và sourceIds. sources lấy từ kho. ticketDraft chứa title và description để người dùng sửa trước khi gửi.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: Chưa cấu hình API key hoặc dịch vụ AI chưa sẵn sàng. }
+  /knowledge/articles/{id}:
+    get:
+      tags: [Trợ lý IT]
+      summary: Đọc phiên bản hiện hành của bài hướng dẫn được phép truy cập
+      description: TECHNICIAN không có ADMIN bị từ chối 403. Nhân viên đọc nguồn công khai; admin đọc cả nguồn nội bộ.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: 'data chứa id, title, version và sections gồm sectionId, title, content.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: 'Bài chưa công bố, đã thu hồi, phiên bản đã thay thế hoặc ngoài phạm vi đọc.' }
+  /auth/login:
+    post:
+      tags: [Xác thực]
+      summary: Đăng nhập bằng tên người dùng hoặc email
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login, password]
+              properties:
+                login: { type: string, maxLength: 150, example: admin }
+                password: { $ref: '#/components/schemas/Password' }
+      responses:
+        '200': { $ref: '#/components/responses/Tokens' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/refresh:
+    post:
+      tags: [Xác thực]
+      summary: Đổi refresh token lấy cặp token mới
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/RefreshToken' }
+      responses:
+        '200': { $ref: '#/components/responses/Tokens' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/logout:
+    post:
+      tags: [Xác thực]
+      summary: Thu hồi refresh token của phiên hiện tại
+      requestBody: { $ref: '#/components/requestBodies/RefreshToken' }
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /auth/logout-all:
+    post:
+      tags: [Xác thực]
+      summary: Thu hồi refresh token của mọi phiên
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/me:
+    get:
+      tags: [Xác thực]
+      summary: Đọc hồ sơ người đang đăng nhập
+      responses:
+        '200': { $ref: '#/components/responses/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/change-password:
+    put:
+      tags: [Xác thực]
+      summary: Đổi mật khẩu và thu hồi mọi refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { $ref: '#/components/schemas/Password' }
+                newPassword: { $ref: '#/components/schemas/Password' }
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /roles:
+    get:
+      tags: [Người dùng]
+      summary: Liệt kê vai trò (ADMIN)
+      responses:
+        '200':
+          description: Danh sách vai trò
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Role' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /users:
+    get:
+      tags: [Người dùng]
+      summary: Tìm và liệt kê người dùng (ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/IsActive'
+        - { name: departmentId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: roleId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - name: sort
+          in: query
+          description: 'Cột hỗ trợ: id, username, fullName, email, createdAt, updatedAt, lastLoginAt.'
+          schema: { type: string, default: 'createdAt,desc' }
+      responses:
+        '200':
+          description: Trang người dùng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/User' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [Người dùng]
+      summary: Tạo tài khoản (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/UserFields'
+                - type: object
+                  required: [username, email, fullName, departmentId, password, roleIds]
+                  properties:
+                    password: { $ref: '#/components/schemas/Password' }
+                    roleIds: { $ref: '#/components/schemas/RoleIds' }
+      responses:
+        '201': { $ref: '#/components/responses/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Người dùng]
+      summary: Xem chi tiết người dùng (ADMIN)
+      responses:
+        '200': { $ref: '#/components/responses/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Người dùng]
+      summary: Cập nhật thông tin người dùng (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserFields' }
+      responses:
+        '200': { $ref: '#/components/responses/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /users/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Người dùng]
+      summary: Kích hoạt hoặc vô hiệu hóa tài khoản (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isActive]
+              properties:
+                isActive: { type: boolean }
+      responses:
+        '200': { $ref: '#/components/responses/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /users/{id}/roles:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Người dùng]
+      summary: Thay thế tập vai trò của người dùng (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleIds]
+              properties:
+                roleIds: { $ref: '#/components/schemas/RoleIds' }
+      responses:
+        '200': { $ref: '#/components/responses/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /departments:
+    get:
+      tags: [Phòng ban]
+      summary: Liệt kê phòng ban (ADMIN)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/IsActive'
+        - $ref: '#/components/parameters/DirectorySort'
+      responses:
+        '200': { $ref: '#/components/responses/DirectoryPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [Phòng ban]
+      summary: Tạo phòng ban (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DirectoryFields'
+                - required: [code, name]
+      responses:
+        '201': { $ref: '#/components/responses/Directory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /departments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Phòng ban]
+      summary: Xem chi tiết phòng ban (ADMIN)
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Phòng ban]
+      summary: Cập nhật phòng ban (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectoryFields' }
+      responses:
+        '200': { $ref: '#/components/responses/Directory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /categories:
+    get:
+      tags: [Danh mục]
+      summary: Liệt kê danh mục ticket
+      description: Nhân viên và kỹ thuật viên chỉ xem được danh mục đang hoạt động.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/IsActive'
+        - $ref: '#/components/parameters/DirectorySort'
+      responses:
+        '200': { $ref: '#/components/responses/DirectoryPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [Danh mục]
+      summary: Tạo danh mục (ADMIN)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/DirectoryFields'
+                - type: object
+                  required: [code, name]
+                  properties:
+                    name: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        '201': { $ref: '#/components/responses/Directory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /tickets:
+    get:
+      tags: [Ticket]
+      summary: Tìm và liệt kê ticket theo quyền
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Keyword'
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TicketStatus' } }
+        - { name: priority, in: query, schema: { $ref: '#/components/schemas/Priority' } }
+        - { name: categoryId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: assigneeId, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: createdFrom, in: query, schema: { type: string }, description: Ngày ISO hoặc thời điểm ISO 8601. }
+        - { name: createdTo, in: query, schema: { type: string }, description: Ngày ISO (tính cả ngày) hoặc thời điểm ISO 8601. }
+        - name: sort
+          in: query
+          description: 'Cột hỗ trợ: id, ticketCode, title, status, priority, createdAt, updatedAt, dueAt.'
+          schema: { type: string, default: 'createdAt,desc' }
+      responses:
+        '200':
+          description: Trang ticket
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Ticket' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [Ticket]
+      summary: Tạo ticket ở trạng thái NEW
+      description: Dành cho nhân viên và admin. Tài khoản TECHNICIAN không có ADMIN bị từ chối 403. Mức URGENT khi tạo dành cho quản trị viên.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TicketFields'
+                - required: [title, description, categoryId, priority]
+            example:
+              title: Không kết nối được máy in
+              description: Máy in phòng kế toán báo ngoại tuyến.
+              categoryId: 1
+              priority: MEDIUM
+      responses:
+        '201': { $ref: '#/components/responses/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /tickets/comment-updates:
+    get:
+      tags: [Ticket]
+      summary: Đếm bình luận chưa đọc theo lô cho danh sách ticket
+      description: Chỉ trả ticket được phép xem. Loại trừ tin do chính người gọi gửi và ghi chú nội bộ ngoài quyền hỗ trợ. Ticket được phép xem nhưng không có tin chưa đọc trả 0. API chỉ đọc, không đánh dấu đã đọc.
+      parameters:
+        - name: readAfter
+          in: query
+          required: true
+          style: deepObject
+          explode: true
+          description: Bản đồ từ ID ticket đến ID bình luận đã đọc, 1 đến 100 ticket. Ví dụ readAfter[12]=0&readAfter[15]=42. ID ticket là chuỗi số nguyên dương tối đa 18 chữ số; mốc đọc là chuỗi số nguyên không âm tối đa 18 chữ số.
+          schema:
+            type: object
+            minProperties: 1
+            maxProperties: 100
+            additionalProperties: { type: string, pattern: '^(0|[1-9][0-9]{0,17})$' }
+      responses:
+        '200':
+          description: Số chưa đọc của từng ticket được phép xem
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          required: [ticketId, unreadCount]
+                          properties:
+                            ticketId: { $ref: '#/components/schemas/Id' }
+                            unreadCount: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /tickets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Ticket]
+      summary: Xem chi tiết ticket
+      responses:
+        '200': { $ref: '#/components/responses/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Ticket]
+      summary: Cập nhật thông tin ticket
+      description: Technician không được sửa thông tin ticket. Admin được sửa ticket đang hoạt động, đặt hạn xử lý và mức URGENT. Employee sửa ticket do mình tạo khi NEW hoặc ASSIGNED, không được đặt hạn xử lý.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TicketFields'
+                - type: object
+                  properties:
+                    dueAt: { $ref: '#/components/schemas/NullableTimestamp' }
+            example: { priority: HIGH }
+      responses:
+        '200': { $ref: '#/components/responses/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /tickets/{id}/assignees:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Ticket]
+      summary: Danh sách kỹ thuật viên có thể nhận bàn giao
+      description: Dành cho admin hoặc technician đang phụ trách ticket đang hoạt động. Chỉ trả kỹ thuật viên đang hoạt động, loại trừ người phụ trách hiện tại. Chỉ cung cấp ID, tên và phòng ban; không mở quyền GET /users.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Keyword'
+        - { name: sort, in: query, schema: { type: string, default: 'fullName,asc' }, description: 'Hỗ trợ id hoặc fullName.' }
+      responses:
+        '200':
+          description: Trang người nhận bàn giao
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, fullName, department]
+                          properties:
+                            id: { $ref: '#/components/schemas/Id' }
+                            fullName: { type: string }
+                            department:
+                              type: object
+                              nullable: true
+                              properties:
+                                id: { $ref: '#/components/schemas/Id' }
+                                name: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tickets/{id}/assignee:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Ticket]
+      summary: Nhận, phân công hoặc chuyển giao ticket
+      description: Quản trị viên có thể hủy phân công ticket ASSIGNED bằng assigneeId null. Kỹ thuật viên có thể tự nhận ticket NEW hoặc chuyển giao ticket đang phụ trách.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assigneeId]
+              properties:
+                assigneeId: { type: integer, format: int64, minimum: 1, nullable: true, example: 2 }
+      responses:
+        '200': { $ref: '#/components/responses/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /tickets/{id}/status:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    patch:
+      tags: [Ticket]
+      summary: Chuyển trạng thái ticket hoặc hủy yêu cầu
+      description: Khi gửi CANCELLED phải kèm lý do. Hai trạng thái NEW và ASSIGNED được đặt qua thao tác phân công.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [IN_PROGRESS, WAITING_FOR_USER, COMPLETED, CANCELLED] }
+                reason: { type: string, nullable: true, maxLength: 500 }
+            examples:
+              start: { value: { status: IN_PROGRESS } }
+              cancel: { value: { status: CANCELLED, reason: Sự cố đã được xử lý tại chỗ. } }
+      responses:
+        '200': { $ref: '#/components/responses/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /tickets/{id}/comments:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Ticket]
+      summary: Đọc trao đổi theo quyền
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/TimelineSort'
+        - name: readAfterId
+          in: query
+          required: false
+          description: Mốc ID đã đọc của client. Khi có tham số này, trả thêm sync với số chưa đọc trên toàn bộ bình luận được phép xem, loại trừ tin do chính người gọi gửi. Dùng 0 cho lần đầu.
+          schema: { type: string, pattern: '^(0|[1-9][0-9]{0,17})$', example: '0' }
+      responses:
+        '200':
+          description: Trang bình luận
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/TicketComment' } }
+                      sync:
+                        type: object
+                        description: Chỉ có khi gửi readAfterId. latestId và phân trang cùng được giới hạn theo mốc mới nhất mà người gọi có quyền xem.
+                        required: [latestId, unreadCount, canReadInternal, ticket]
+                        properties:
+                          latestId: { type: string, example: '42' }
+                          unreadCount: { type: integer, minimum: 0 }
+                          canReadInternal: { type: boolean }
+                          ticket: { $ref: '#/components/schemas/Ticket' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      tags: [Ticket]
+      summary: Gửi phản hồi hoặc ghi chú nội bộ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, example: Tôi đã thử khởi động lại máy in. }
+                isInternal: { type: boolean, default: false }
+      responses:
+        '201':
+          description: Bình luận đã tạo
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - properties:
+                      data: { $ref: '#/components/schemas/TicketComment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /tickets/{id}/history:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Ticket]
+      summary: Xem lịch sử thay đổi ticket
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/TimelineSort'
+      responses:
+        '200':
+          description: Trang lịch sử
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PagedEnvelope'
+                  - properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/TicketHistory' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Invalid' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 2147483646, default: 0 } }
+    Size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Keyword: { name: keyword, in: query, schema: { type: string } }
+    IsActive: { name: isActive, in: query, schema: { type: boolean } }
+    DirectorySort:
+      name: sort
+      in: query
+      description: 'Cột hỗ trợ: id, code, name, createdAt, updatedAt.'
+      schema: { type: string, default: 'name,asc' }
+    TimelineSort:
+      name: sort
+      in: query
+      schema: { type: string, default: 'createdAt,asc', enum: ['id,asc', 'id,desc', 'createdAt,asc', 'createdAt,desc'] }
+  requestBodies:
+    RefreshToken:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [refreshToken]
+            properties:
+              refreshToken: { type: string, maxLength: 4096 }
+  responses:
+    Tokens:
+      description: Cặp token JWT
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: { $ref: '#/components/schemas/Tokens' }
+    Message:
+      description: Thao tác thành công
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data:
+                    type: object
+                    properties:
+                      message: { type: string }
+    User:
+      description: Thông tin tài khoản
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: { $ref: '#/components/schemas/User' }
+    Directory:
+      description: Thông tin phòng ban hoặc danh mục
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: { $ref: '#/components/schemas/Directory' }
+    DirectoryPage:
+      description: Trang phòng ban hoặc danh mục
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/PagedEnvelope'
+              - properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Directory' } }
+    Ticket:
+      description: Chi tiết ticket
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - properties:
+                  data: { $ref: '#/components/schemas/Ticket' }
+    Unauthorized:
+      description: Access token, refresh token hoặc thông tin đăng nhập không hợp lệ
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Tài khoản bị vô hiệu hóa hoặc thiếu quyền
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Không tìm thấy tài nguyên
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: Xung đột với trạng thái hoặc quy tắc nghiệp vụ hiện tại
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Invalid:
+      description: Dữ liệu không hợp lệ
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    RateLimited:
+      description: Quá số yêu cầu cho phép
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Id: { type: integer, format: int64, minimum: 1, example: 1 }
+    Timestamp: { type: string, format: date-time }
+    NullableTimestamp: { type: string, format: date-time, nullable: true }
+    Password: { type: string, format: password, minLength: 1, description: Tối đa 72 byte. }
+    RoleIds: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Id' } }
+    TicketStatus: { type: string, enum: [NEW, ASSIGNED, IN_PROGRESS, WAITING_FOR_USER, COMPLETED, CANCELLED] }
+    Priority: { type: string, enum: [LOW, MEDIUM, HIGH, URGENT], example: MEDIUM }
+    Envelope:
+      type: object
+      required: [data, timestamp]
+      properties:
+        timestamp: { $ref: '#/components/schemas/Timestamp' }
+    PagedEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - required: [page]
+          properties:
+            page:
+              type: object
+              required: [number, size, totalElements, totalPages]
+              properties:
+                number: { type: integer, minimum: 0 }
+                size: { type: integer, minimum: 1, maximum: 100 }
+                totalElements: { type: integer, minimum: 0 }
+                totalPages: { type: integer, minimum: 0 }
+    Error:
+      type: object
+      required: [status, code, message, errors, path, timestamp]
+      properties:
+        status: { type: integer, example: 422 }
+        code: { type: string, example: VALIDATION_ERROR }
+        message: { type: string, example: Dữ liệu không hợp lệ. }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+        path: { type: string, example: /api/v1/tickets }
+        timestamp: { $ref: '#/components/schemas/Timestamp' }
+    Tokens:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer, description: Thời hạn access token tính bằng giây., example: 900 }
+        user: { $ref: '#/components/schemas/User' }
+    RoleSummary:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string, enum: [EMPLOYEE, TECHNICIAN, ADMIN] }
+    Role:
+      allOf:
+        - $ref: '#/components/schemas/RoleSummary'
+        - properties:
+            description: { type: string, nullable: true }
+    UserFields:
+      type: object
+      properties:
+        username: { type: string, minLength: 1, maxLength: 50, example: nhanvien }
+        email: { type: string, format: email, maxLength: 150, example: nhanvien@example.com }
+        fullName: { type: string, minLength: 1, maxLength: 150, example: Nguyễn Văn An }
+        phone: { type: string, nullable: true, maxLength: 20 }
+        departmentId: { $ref: '#/components/schemas/Id' }
+    User:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        username: { type: string }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        phone: { type: string, nullable: true }
+        isActive: { type: boolean }
+        lastLoginAt: { $ref: '#/components/schemas/NullableTimestamp' }
+        department: { $ref: '#/components/schemas/DirectorySummary' }
+        roles: { type: array, items: { $ref: '#/components/schemas/RoleSummary' } }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    DirectoryFields:
+      type: object
+      properties:
+        code: { type: string, minLength: 1, maxLength: 30 }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, nullable: true }
+        isActive: { type: boolean }
+    DirectorySummary:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        code: { type: string }
+        name: { type: string }
+    Directory:
+      allOf:
+        - $ref: '#/components/schemas/DirectorySummary'
+        - properties:
+            description: { type: string, nullable: true }
+            isActive: { type: boolean }
+            createdAt: { $ref: '#/components/schemas/Timestamp' }
+            updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    Person:
+      type: object
+      nullable: true
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        fullName: { type: string }
+    TicketFields:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, minLength: 1 }
+        categoryId: { $ref: '#/components/schemas/Id' }
+        priority: { $ref: '#/components/schemas/Priority' }
+    Ticket:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        ticketCode: { type: string, example: HD-2026-000001 }
+        title: { type: string }
+        description: { type: string }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        priority: { $ref: '#/components/schemas/Priority' }
+        requester: { $ref: '#/components/schemas/Person' }
+        assignee: { $ref: '#/components/schemas/Person' }
+        category: { $ref: '#/components/schemas/DirectorySummary' }
+        firstRespondedAt: { $ref: '#/components/schemas/NullableTimestamp' }
+        resolvedAt: { $ref: '#/components/schemas/NullableTimestamp' }
+        dueAt: { $ref: '#/components/schemas/NullableTimestamp' }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    TicketComment:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        ticketId: { $ref: '#/components/schemas/Id' }
+        author: { $ref: '#/components/schemas/Person' }
+        content: { type: string }
+        isInternal: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    TicketHistory:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        ticketId: { $ref: '#/components/schemas/Id' }
+        actor: { $ref: '#/components/schemas/Person' }
+        action: { type: string, example: STATUS_CHANGED }
+        fieldName: { type: string, nullable: true, example: status }
+        oldValue: { type: string, nullable: true, example: ASSIGNED }
+        newValue: { type: string, nullable: true, example: IN_PROGRESS }
+        description: { type: string, nullable: true }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
