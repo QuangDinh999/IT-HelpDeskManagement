@@ -25,7 +25,8 @@ RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --no-dev --optimize --no-i
 FROM php-runtime
 COPY --from=dependencies /var/www/html /var/www/html
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
-    && chown -R www-data:www-data bootstrap/cache storage
+    && chown -R www-data:www-data bootstrap/cache storage \
+    && apache2ctl configtest
 
 EXPOSE 10000
 CMD ["apache2-foreground"]
