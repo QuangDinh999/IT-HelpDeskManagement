@@ -2,7 +2,7 @@
 
 Workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
-Bản hiện tại triển khai Continuous Integration: kiểm tra mã nguồn và tạo bản build. Không có bước deploy, sửa database thật hoặc cập nhật nhánh `main`.
+Bản hiện tại chạy kiểm tra mã nguồn, build và chuẩn bị triển khai demo theo [hướng dẫn Vercel, Render và Supabase](DEPLOY_STAGING.md). Job deploy chỉ kích hoạt trên push của `quangdh` khi biến repository `STAGING_DEPLOY_ENABLED=true`.
 
 ## Khi nào workflow chạy?
 
@@ -12,7 +12,7 @@ Bản hiện tại triển khai Continuous Integration: kiểm tra mã nguồn v
 
 Push lên `main` và PR có nhánh đích `main` không thuộc trigger hiện tại. Có thể mở rộng danh sách nhánh sau khi thống nhất quy trình merge.
 
-Lượt chạy cũ cùng nhánh/sự kiện bị hủy khi có commit mới. Hai job chạy song song trên runner `ubuntu-24.04`, tối đa 15 phút mỗi job. Workflow chỉ yêu cầu `contents: read` và checkout không giữ credential trong Git config.
+Lượt PR cũ bị hủy khi có commit mới. Các lượt push cùng nhánh được xếp hàng để deploy đang chạy có thể hoàn tất. Các job PHPUnit, React và image Laravel chạy song song trên `ubuntu-24.04`. Workflow yêu cầu `contents: read` và checkout không giữ credential trong Git config.
 
 ## Job backend
 
@@ -79,4 +79,4 @@ Khi cần cài mới dependency, dùng `composer install` và `npm ci` trong th�
 
 Workflow báo trạng thái kiểm tra, chưa tự bật quy tắc chặn merge. Chủ repository có thể cấu hình Ruleset/Branch protection yêu cầu hai check trên sau khi chúng xuất hiện ở lượt chạy đầu tiên. [GitHub: required status checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging)
 
-CI hiện chưa đo coverage, chạy Pint trên toàn repository, kiểm thử React DOM/trình duyệt, PostgreSQL full-text/pgvector hoặc deploy. Trước khi kiểm thử PostgreSQL cần có suite/cấu hình database riêng vì bộ Feature hiện dùng SQLite. Phần CD sẽ được bổ sung khi có môi trường triển khai cụ thể.
+Job image Laravel bổ sung một PostgreSQL có pgvector riêng, chạy migration và kiểm tra API/RAG qua HTTP. Job này xác nhận phép tính pgvector và tìm từ khóa thật ở chế độ `search`. Bộ Feature chính tiếp tục dùng SQLite. Phần giao diện trình duyệt và RAG OpenAI thật nằm ngoài smoke test hiện tại.
