@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -137,3 +137,146 @@ jobs:
           path: FrontEnd-RJ/dist/
           if-no-files-found: error
           retention-days: 7
+
+  container:
+    name: Laravel image / PostgreSQL and RAG
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:1.0.0-pg17-bookworm
+        env:
+          POSTGRES_DB: helpdesk_ci
+          POSTGRES_USER: helpdesk_ci
+          POSTGRES_PASSWORD: ci-postgres-password
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U helpdesk_ci -d helpdesk_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STAGING_WEB_ORIGIN: https://helpdesk-ci.example.test
+      STAGING_API_ORIGIN: http://127.0.0.1:10000
+      SMOKE_LOGIN: admin
+      SMOKE_PASSWORD: ci-smoke-account-password
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build the Render backend image
+        run: docker build --pull -t helpdesk-api:ci BackEnd-LV
+
+      - name: Prepare isolated PostgreSQL schemas
+        env:
+          PG_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG_CONTAINER_ID" psql -v ON_ERROR_STOP=1 -U helpdesk_ci -d helpdesk_ci \
+            -c 'CREATE SCHEMA helpdesk; CREATE SCHEMA extensions; CREATE EXTENSION vector WITH SCHEMA extensions;'
+          distance=$(docker exec "$PG_CONTAINER_ID" psql -At -v ON_ERROR_STOP=1 -U helpdesk_ci -d helpdesk_ci \
+            -c "SET search_path TO helpdesk, extensions; SELECT '[1,0]'::vector <=> '[1,0]'::vector;" | tail -n1)
+          test "$distance" = 0
+
+      - name: Start Laravel and apply migrations and sample knowledge
+        env:
+          DB_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          app_key="base64:$(openssl rand -base64 32)"
+          jwt_secret="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$app_key" "$jwt_secret"
+          docker run --detach --name helpdesk-api-ci --network host \
+            -e APP_ENV=staging -e APP_DEBUG=false -e APP_KEY="$app_key" -e JWT_SECRET="$jwt_secret" \
+            -e APP_URL="$STAGING_API_ORIGIN" -e FRONTEND_URL="$STAGING_WEB_ORIGIN" \
+            -e DB_CONNECTION=pgsql -e DB_HOST=127.0.0.1 -e DB_PORT \
+            -e DB_USERNAME=helpdesk_ci -e DB_PASSWORD=ci-postgres-password -e DB_DATABASE=helpdesk_ci \
+            -e DB_SEARCH_PATH=helpdesk,extensions -e DB_SSLMODE=disable \
+            -e LOG_CHANNEL=stderr -e QUEUE_CONNECTION=sync -e RAG_MODE=search \
+            -e HELPDESK_ADMIN_PASSWORD="$SMOKE_PASSWORD" helpdesk-api:ci
+          docker exec helpdesk-api-ci php artisan migrate --force --no-interaction
+          docker exec helpdesk-api-ci php artisan db:seed --force --no-interaction
+          docker exec helpdesk-api-ci php artisan db:seed --class=KnowledgeDemoSeeder --force --no-interaction
+          docker exec helpdesk-api-ci php artisan rag:index --sync --no-interaction
+
+      - name: Verify PostgreSQL-backed API and RAG search
+        run: python3 .github/scripts/staging.py api --local
+
+      - name: Print container diagnostics on failure
+        if: failure()
+        run: docker logs helpdesk-api-ci || true
+
+  deploy:
+    name: Deploy staging / Render and Vercel
+    needs: [backend, frontend, container]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/quangdh' && vars.STAGING_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_WEB_ORIGIN }}
+    env:
+      RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      STAGING_API_ORIGIN: ${{ vars.STAGING_API_ORIGIN }}
+      STAGING_WEB_ORIGIN: ${{ vars.STAGING_WEB_ORIGIN }}
+    steps:
+      - name: Check out the verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check staging configuration
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SMOKE_LOGIN: ${{ secrets.SMOKE_LOGIN }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: python3 .github/scripts/staging.py validate
+
+      - name: Set up Node for the Vercel build
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: FrontEnd-RJ/.node-version
+          cache: npm
+          cache-dependency-path: FrontEnd-RJ/package-lock.json
+
+      - name: Install pinned Vercel CLI
+        run: npm install --global --no-audit --no-fund vercel@69.7.0
+
+      - name: Build the demo frontend before deploying either service
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          export VITE_API_BASE_URL="${STAGING_API_ORIGIN%/}/api/v1"
+          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > FrontEnd-RJ/public/release.json
+          vercel pull --yes --environment=production
+          vercel build --prod
+          test -f .vercel/output/static/release.json
+          grep -FRl --include='*.js' -- "$VITE_API_BASE_URL" .vercel/output/static/assets > /dev/null
+
+      - name: Deploy the verified commit to Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: python3 .github/scripts/staging.py render
+
+      - name: Verify the Render backend before publishing the UI
+        env:
+          SMOKE_LOGIN: ${{ secrets.SMOKE_LOGIN }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+        run: python3 .github/scripts/staging.py api
+
+      - name: Publish the prebuilt React site to the Vercel demo project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel deploy --prebuilt --prod
+
+      - name: Verify that the demo URL serves the expected commit
+        run: python3 .github/scripts/staging.py frontend
+
+      - name: Record the verified staging release
+        run: |
+          printf '## Verified staging release\n\n- Commit: `%s`\n- React: %s\n- API: %s/api/v1\n' \
+            "$GITHUB_SHA" "$STAGING_WEB_ORIGIN" "${STAGING_API_ORIGIN%/}" >> "$GITHUB_STEP_SUMMARY"

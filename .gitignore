@@ -4,6 +4,8 @@
 !**/.env.example
 !**/.env.*.example
 **/auth.json
+**/.vercel/
+/FrontEnd-RJ/public/release.json
 
 # Installed dependencies and runtime output
 **/node_modules/
