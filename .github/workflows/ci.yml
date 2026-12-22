@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && 'pull-request' || 'branch' }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -194,14 +194,14 @@ jobs:
             -e DB_USERNAME=helpdesk_ci -e DB_PASSWORD=ci-postgres-password -e DB_DATABASE=helpdesk_ci \
             -e DB_SEARCH_PATH=helpdesk,extensions -e DB_SSLMODE=disable \
             -e LOG_CHANNEL=stderr -e QUEUE_CONNECTION=sync -e RAG_MODE=search \
-            -e HELPDESK_ADMIN_PASSWORD="$SMOKE_PASSWORD" helpdesk-api:ci
-          docker exec helpdesk-api-ci php artisan migrate --force --no-interaction
-          docker exec helpdesk-api-ci php artisan db:seed --force --no-interaction
-          docker exec helpdesk-api-ci php artisan db:seed --class=KnowledgeDemoSeeder --force --no-interaction
-          docker exec helpdesk-api-ci php artisan rag:index --sync --no-interaction
+            -e HELPDESK_ADMIN_PASSWORD="$SMOKE_PASSWORD" helpdesk-api:ci \
+            sh -c 'php artisan helpdesk:prepare-staging --seed-demo --no-interaction && exec apache2-foreground'
 
       - name: Verify PostgreSQL-backed API and RAG search
         run: python3 .github/scripts/staging.py api --local
+
+      - name: Verify the staging bootstrap can run again
+        run: docker exec helpdesk-api-ci php artisan helpdesk:prepare-staging --seed-demo --no-interaction
 
       - name: Print container diagnostics on failure
         if: failure()
@@ -210,7 +210,7 @@ jobs:
   deploy:
     name: Deploy staging / Render and Vercel
     needs: [backend, frontend, container]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/quangdh' && vars.STAGING_DEPLOY_ENABLED == 'true' }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/quangdh' && vars.STAGING_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment:

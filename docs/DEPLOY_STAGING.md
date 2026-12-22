@@ -1,6 +1,6 @@
 # Deploy bản demo Vercel, Render và Supabase
 
-`Helpdesk CI` kiểm tra PHPUnit, React và image Laravel trên mỗi push lên `quangdh` hoặc PR có nhánh đích là `quangdh`. Job deploy chỉ chạy trên push của `quangdh` sau khi cả ba job đạt và biến repository `STAGING_DEPLOY_ENABLED` bằng `true`. GitHub xếp các lượt push theo nhóm để tránh hủy một lần deploy đang chạy. PR không dùng secret deploy.
+`Helpdesk CI` kiểm tra PHPUnit, React và image Laravel trên mỗi push lên `quangdh` hoặc PR có nhánh đích là `quangdh`. Job deploy chạy khi push lên `quangdh` hoặc chọn nhánh `quangdh` trong **Actions → Helpdesk CI → Run workflow**, sau khi cả ba job đạt và biến repository `STAGING_DEPLOY_ENABLED` bằng `true`. Lượt chạy thủ công và push dùng cùng nhóm để tránh hai lần deploy chạy cùng lúc. PR không dùng secret deploy.
 
 Render phục vụ API từ `BackEnd-LV/Dockerfile`. Vercel phục vụ React từ `FrontEnd-RJ`. Trình duyệt gửi API và file Word trực tiếp đến Render. Laravel nối Supabase bằng PostgreSQL TLS, dùng xác thực JWT của ứng dụng và quản lý bảng qua migration.
 
@@ -27,7 +27,7 @@ Render phục vụ API từ `BackEnd-LV/Dockerfile`. Vercel phục vụ React t�
 
 ## 2. Vercel
 
-Tạo project demo dùng repository này, **Root Directory** `FrontEnd-RJ`, **Framework** Vite và **Production Branch** `quangdh`. `FrontEnd-RJ/vercel.json` định nghĩa lệnh build, thư mục `dist` và tắt Git auto-deploy. Nếu dashboard có bản deploy đầu tiên lúc import, bản phát hành được CI kiểm chứng sẽ thay thế nó sau khi hoàn thành cấu hình.
+Tạo project demo với **Root Directory** `FrontEnd-RJ` và **Framework** Vite. GitHub Actions có thể phát hành thẳng vào project Vercel qua CLI. Nếu dùng Git integration, đặt **Production Branch** thành `quangdh`. `FrontEnd-RJ/vercel.json` định nghĩa lệnh build, thư mục `dist` và tắt Git auto-deploy.
 
 Ghi lại URL HTTPS cố định, `VERCEL_ORG_ID` và `VERCEL_PROJECT_ID`. Dùng môi trường Production của **project demo** để gắn URL cố định. Pipeline truyền `VITE_API_BASE_URL` từ `STAGING_API_ORIGIN` khi build. Frontend chỉ nhận địa chỉ API công khai.
 
@@ -45,9 +45,14 @@ Kết nối GitHub và chọn repository `IT-HelpDeskManagement`. Tạo Web Serv
 | Dockerfile Path và Docker Build Context | `./Dockerfile` và `.` tính từ Root Directory |
 | Auto-Deploy | Off |
 | Health Check Path | `/up` |
-| Pre-Deploy Command | `php artisan migrate --force --no-interaction` |
 
-Pre-deploy và shell trên Render Web Service cần gói trả phí. Thiết lập trên dùng pre-deploy để dừng phát hành khi migration lỗi. Dockerfile lắng nghe cổng Render cấp qua `PORT`, giữ document root ở `public/` và cấu hình PHP upload tối đa 10 MiB. [Docker trên Render](https://render.com/docs/docker) · [Pre-deploy](https://render.com/docs/deploys#pre-deploy-command)
+Với **Render Free**, đặt **Docker Command** như sau cho lần khởi tạo database demo. Laravel chạy migration, tạo dữ liệu mẫu và lập chỉ mục RAG trước khi mở Apache. PostgreSQL dùng khóa theo session để các lần khởi động đồng thời không chạy migration chồng nhau. Nếu khởi tạo lỗi, container dừng và `/up` chưa sẵn sàng.
+
+```bash
+sh -c 'php artisan helpdesk:prepare-staging --seed-demo --no-interaction && exec apache2-foreground'
+```
+
+Sau khi tạo xong admin và dữ liệu mẫu, bỏ `--seed-demo` khỏi Docker Command để các lần khởi động sau chỉ chạy migration. Có thể xóa `HELPDESK_ADMIN_PASSWORD` khỏi Render sau khi đã tạo tài khoản vì Laravel xác thực bằng mật khẩu đã băm trong database. Dockerfile lắng nghe cổng Render cấp qua `PORT`, giữ document root ở `public/` và cấu hình PHP upload tối đa 10 MiB. [Docker trên Render](https://render.com/docs/docker) · [Giới hạn của Render Free](https://render.com/docs/free)
 
 Nhập biến môi trường trực tiếp trên Render. Giữ nguyên `APP_KEY` và `JWT_SECRET` giữa các lần deploy để phiên demo tiếp tục hợp lệ.
 
@@ -62,7 +67,7 @@ Nhập biến môi trường trực tiếp trên Render. Giữ nguyên `APP_KEY`
 | `LOG_CHANNEL`, `RAG_MODE`, `QUEUE_CONNECTION` | `stderr`, `search`, `sync` cho bản demo |
 | `HELPDESK_ADMIN_PASSWORD` | Mật khẩu riêng cho admin demo lúc khởi tạo database |
 
-Sau khi lượt deploy đầu tiên trên Render đã chạy migration thành công, mở shell của service và khởi tạo dữ liệu một lần.
+Với gói trả phí, có thể dùng **Pre-Deploy Command** `php artisan migrate --force --no-interaction`. Sau lượt deploy đầu tiên, khởi tạo dữ liệu qua shell của service. [Pre-deploy trên Render](https://render.com/docs/deploys#pre-deploy-command)
 
 ```bash
 php artisan db:seed --force --no-interaction
