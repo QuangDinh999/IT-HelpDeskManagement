@@ -24,6 +24,7 @@ RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --no-dev --optimize --no-i
 
 FROM php-runtime
 COPY --from=dependencies /var/www/html /var/www/html
+COPY --chmod=755 docker/start-staging.sh /usr/local/bin/start-helpdesk-staging
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && chown -R www-data:www-data bootstrap/cache storage \
     && apache2ctl configtest

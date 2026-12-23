@@ -49,7 +49,7 @@ Kết nối GitHub và chọn repository `IT-HelpDeskManagement`. Tạo Web Serv
 Với **Render Free**, đặt **Docker Command** như sau cho lần khởi tạo database demo. Laravel chạy migration, tạo dữ liệu mẫu và lập chỉ mục RAG trước khi mở Apache. PostgreSQL dùng khóa theo session để các lần khởi động đồng thời không chạy migration chồng nhau. Nếu khởi tạo lỗi, container dừng và `/up` chưa sẵn sàng.
 
 ```bash
-sh -c 'php artisan helpdesk:prepare-staging --seed-demo --no-interaction && exec apache2-foreground'
+/usr/local/bin/start-helpdesk-staging --seed-demo
 ```
 
 Sau khi tạo xong admin và dữ liệu mẫu, bỏ `--seed-demo` khỏi Docker Command để các lần khởi động sau chỉ chạy migration. Có thể xóa `HELPDESK_ADMIN_PASSWORD` khỏi Render sau khi đã tạo tài khoản vì Laravel xác thực bằng mật khẩu đã băm trong database. Dockerfile lắng nghe cổng Render cấp qua `PORT`, giữ document root ở `public/` và cấu hình PHP upload tối đa 10 MiB. [Docker trên Render](https://render.com/docs/docker) · [Giới hạn của Render Free](https://render.com/docs/free)

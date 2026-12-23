@@ -195,7 +195,7 @@ jobs:
             -e DB_SEARCH_PATH=helpdesk,extensions -e DB_SSLMODE=disable \
             -e LOG_CHANNEL=stderr -e QUEUE_CONNECTION=sync -e RAG_MODE=search \
             -e HELPDESK_ADMIN_PASSWORD="$SMOKE_PASSWORD" helpdesk-api:ci \
-            sh -c 'php artisan helpdesk:prepare-staging --seed-demo --no-interaction && exec apache2-foreground'
+            /usr/local/bin/start-helpdesk-staging --seed-demo
 
       - name: Verify PostgreSQL-backed API and RAG search
         run: python3 .github/scripts/staging.py api --local
