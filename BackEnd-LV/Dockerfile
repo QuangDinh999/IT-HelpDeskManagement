@@ -6,7 +6,8 @@ RUN apt-get update \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
 
-ENV PORT=10000
+ENV PORT=10000 \
+    SESSION_DRIVER=file
 WORKDIR /var/www/html
 
 COPY docker/apache-ports.conf /etc/apache2/ports.conf
