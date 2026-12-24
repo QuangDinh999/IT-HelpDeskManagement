@@ -40,25 +40,29 @@ class AssistantTest extends TestCase
         return app(JwtTokens::class)->issue($user, null)['accessToken'];
     }
 
+    // TC-RAG-01 and TC-RAG-07
     public function test_sources_respect_roles_withdrawal_and_published_version(): void
     {
         $this->postJson('/api/v1/assistant/answers', ['question' => 'VPN 809'])->assertUnauthorized();
         $token = $this->token($this->employee);
         $response = $this->withToken($token)->postJson('/api/v1/assistant/answers', ['question' => 'VPN 809 Windows']);
-        $response->assertOk()->assertJsonPath('data.mode', 'search')->assertJsonPath('data.outcome', 'answered');
+        $article = KnowledgeArticle::where('code', 'KB-DEMO-VPN-WINDOWS')->firstOrFail();
+        $response->assertOk()->assertJsonPath('data.mode', 'search')->assertJsonPath('data.outcome', 'answered')
+            ->assertJsonPath('data.sources.0.articleId', $article->id);
+        $this->getJson('/api/v1/knowledge/articles/'.$article->id)->assertOk();
         $internal = KnowledgeArticle::where('visibility', 'SUPPORT_ONLY')->firstOrFail();
         foreach ($response->json('data.sources') as $source) {
             $this->assertNotEquals($internal->id, $source['articleId']);
         }
         $this->getJson('/api/v1/knowledge/articles/'.$internal->id)->assertNotFound();
         $this->withToken($this->token($this->admin))->getJson('/api/v1/knowledge/articles/'.$internal->id)->assertOk();
-        $article = KnowledgeArticle::where('code', 'KB-DEMO-VPN-WINDOWS')->firstOrFail();
         $this->getJson('/api/v1/knowledge/articles/'.$article->id.'?version=999')->assertNotFound();
         $article->update(['withdrawn_at' => now()]);
         $this->getJson('/api/v1/knowledge/articles/'.$article->id)->assertNotFound();
         $this->withToken($token)->postJson('/api/v1/assistant/answers', ['question' => 'VPN 809'])->assertOk()->assertJsonPath('data.outcome', 'handoff');
     }
 
+    // TC-RAG-06
     public function test_technician_cannot_use_chatbot_sources_or_create_tickets_and_admin_keeps_access(): void
     {
         $techRole = Role::where('name', 'TECHNICIAN')->firstOrFail()->id;
@@ -93,12 +97,14 @@ class AssistantTest extends TestCase
         $this->getJson('/api/v1/knowledge/articles/'.$article->id)->assertOk();
     }
 
+    // TC-RAG-03 and TC-RAG-04
     public function test_handoff_redaction_validation_and_repeatable_indexing(): void
     {
         $this->withToken($this->token($this->employee));
         $this->postJson('/api/v1/assistant/answers', ['question' => '   '])->assertUnprocessable();
         $this->postJson('/api/v1/assistant/answers', ['question' => str_repeat('a', 2001)])->assertUnprocessable();
-        $this->postJson('/api/v1/assistant/answers', ['question' => 'VPN 999'])->assertOk()->assertJsonPath('data.outcome', 'handoff');
+        $this->postJson('/api/v1/assistant/answers', ['question' => 'VPN 999'])->assertOk()
+            ->assertJsonPath('data.outcome', 'handoff')->assertJsonCount(0, 'data.sources');
         $this->postJson('/api/v1/assistant/answers', ['question' => 'VPN 809'])->assertOk()->assertJsonPath('data.outcome', 'needs_clarification');
         $this->postJson('/api/v1/assistant/answers', ['question' => 'VPN 809', 'clarification' => 'Windows 11'])->assertOk()->assertJsonPath('data.outcome', 'answered');
         $this->postJson('/api/v1/assistant/answers', ['question' => 'VPN 809', 'clarification' => 'macOS'])->assertOk()->assertJsonPath('data.outcome', 'handoff');
@@ -111,6 +117,26 @@ class AssistantTest extends TestCase
         $this->artisan('rag:index --sync')->assertSuccessful();
         $this->assertSame($count, DB::table('knowledge_chunks')->count());
         $this->assertSame($versions, KnowledgeArticleVersion::count());
+    }
+
+    public function test_tc_rag_05_tc_rag_08_redacted_draft_only_creates_a_ticket_after_submission(): void
+    {
+        $this->withToken($this->token($this->employee));
+        $response = $this->postJson('/api/v1/assistant/answers', ['question' => 'VPN lỗi 999, mật khẩu là test-qa-vpn-01'])
+            ->assertOk()->assertJsonPath('data.outcome', 'handoff')->assertJsonCount(0, 'data.sources');
+        $draft = $response->json('data.ticketDraft');
+        $this->assertStringContainsString('[đã ẩn]', $draft['description']);
+        $this->assertStringNotContainsString('test-qa-vpn-01', $draft['title']);
+        $this->assertStringNotContainsString('test-qa-vpn-01', $draft['description']);
+        $this->assertDatabaseCount('tickets', 0);
+
+        $description = $draft['description']."\nTôi đã kiểm tra lại kết nối mạng.";
+        $this->postJson('/api/v1/tickets', [
+            'title' => $draft['title'], 'description' => $description,
+            'categoryId' => Category::where('code', 'NETWORK')->firstOrFail()->id, 'priority' => 'HIGH',
+        ])->assertCreated()->assertJsonPath('data.status', 'NEW')->assertJsonPath('data.description', $description)
+            ->assertJsonPath('data.requester.id', $this->employee->id);
+        $this->assertDatabaseCount('tickets', 1);
     }
 
     public function test_openai_uses_embeddings_validates_citations_and_handles_outage(): void

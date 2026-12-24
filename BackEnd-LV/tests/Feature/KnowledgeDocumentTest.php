@@ -76,6 +76,7 @@ class KnowledgeDocumentTest extends TestCase
             .'<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Bước tiếp theo</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Chờ xác nhận</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
     }
 
+    // TC-DOC-03
     public function test_only_admin_can_upload_preview_edit_list_and_approve(): void
     {
         $this->getJson(self::URL)->assertUnauthorized();
@@ -92,13 +93,15 @@ class KnowledgeDocumentTest extends TestCase
         $this->assertDatabaseCount('knowledge_articles', 0);
     }
 
+    // TC-DOC-01 and TC-DOC-02
     public function test_upload_preview_review_approval_and_chatbot_citations(): void
     {
         $this->signIn($this->admin);
         $key = (string) Str::uuid();
         $file = $this->word($this->body(), ['word/footer1.xml' => '<footer/>']);
         $draft = $this->post(self::URL, ['file' => $file, 'importKey' => $key], ['Accept' => 'application/json'])->assertCreated()
-            ->assertJsonPath('data.status', 'DRAFT')->assertJsonCount(1, 'data.warnings')->json('data');
+            ->assertJsonPath('data.status', 'DRAFT')->assertJsonPath('data.visibility', 'SUPPORT_ONLY')
+            ->assertJsonCount(1, 'data.warnings')->json('data');
         $this->assertStringContainsString('Giới thiệu zenithdocxunique.', $draft['content']);
         $this->assertStringContainsString('## Quy trình Zenith', $draft['content']);
         $this->assertStringContainsString('Bước tiếp theo | Chờ xác nhận', $draft['content']);
@@ -152,6 +155,7 @@ class KnowledgeDocumentTest extends TestCase
         $this->getJson('/api/v1/knowledge/articles/'.$draft['articleId'])->assertNotFound();
     }
 
+    // TC-RAG-02 and TC-RAG-07
     public function test_uploaded_manual_answers_the_right_section_without_mixing_other_topics(): void
     {
         $this->seed(KnowledgeDemoSeeder::class);
@@ -215,6 +219,7 @@ class KnowledgeDocumentTest extends TestCase
             ->assertJsonPath('data.outcome', 'answered')->assertJsonPath('data.sources.0.articleId', $draft['articleId']);
     }
 
+    // TC-DOC-04 and TC-DOC-05
     public function test_invalid_or_unsafe_docx_never_creates_a_draft(): void
     {
         $this->signIn($this->admin);
@@ -231,5 +236,32 @@ class KnowledgeDocumentTest extends TestCase
             $this->post(self::URL, ['file' => $file, 'importKey' => (string) Str::uuid()], ['Accept' => 'application/json'])->assertUnprocessable();
         }
         $this->assertDatabaseCount('knowledge_articles', 0);
+    }
+
+    public function test_tc_doc_06_second_admin_cannot_overwrite_a_newer_draft_revision(): void
+    {
+        $otherAdmin = User::factory()->create();
+        $otherAdmin->roles()->sync([Role::where('name', 'ADMIN')->firstOrFail()->id]);
+        $this->signIn($this->admin);
+        $draft = $this->post(self::URL, [
+            'file' => $this->word($this->body()), 'importKey' => (string) Str::uuid(),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('data');
+        $document = self::URL.'/'.$draft['articleId'];
+
+        $this->signIn($otherAdmin);
+        $staleRevision = $this->getJson($document)->assertOk()->json('data.revision');
+        $this->assertSame($draft['revision'], $staleRevision);
+        $payload = ['revision' => $staleRevision, 'title' => 'QA cập nhật A', 'content' => $draft['content'],
+            'visibility' => 'SUPPORT_ONLY', 'keywords' => ['zenithdocxunique']];
+
+        $this->signIn($this->admin);
+        $currentRevision = $this->patchJson($document.'/draft', $payload)->assertOk()->json('data.revision');
+        $this->assertNotSame($staleRevision, $currentRevision);
+
+        $this->signIn($otherAdmin);
+        $this->patchJson($document.'/draft', [...$payload, 'title' => 'QA cập nhật B'])
+            ->assertConflict()->assertJsonPath('code', 'DOCUMENT_CHANGED');
+        $this->getJson($document)->assertOk()->assertJsonPath('data.revision', $currentRevision)
+            ->assertJsonPath('data.title', 'QA cập nhật A');
     }
 }

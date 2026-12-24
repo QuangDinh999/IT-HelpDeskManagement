@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 class SwaggerTest extends TestCase
 {
-    public function test_swagger_uses_local_assets_and_documents_every_api_route(): void
+    public function test_tc_api_01_swagger_uses_local_assets_and_documents_every_api_route(): void
     {
         $this->get('/docs')->assertOk()->assertSee('openapi.yaml');
         $this->get('/docs/openapi.yaml')->assertOk();
@@ -17,6 +17,7 @@ class SwaggerTest extends TestCase
         $this->get('/docs/swagger-ui/LICENSE')->assertNotFound();
 
         $spec = Yaml::parseFile(base_path('docs/openapi.yaml'));
+        $this->assertSame('bearer', $spec['components']['securitySchemes']['bearerAuth']['scheme']);
         $documented = [];
         foreach ($spec['paths'] as $path => $operations) {
             foreach (array_diff(array_keys($operations), ['parameters']) as $method) {
