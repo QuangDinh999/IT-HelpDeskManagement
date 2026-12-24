@@ -1233,7 +1233,9 @@ Không commit mật khẩu admin thật vào migration hoặc README.
 
 ## 17. Chiến lược kiểm thử
 
-GitHub Actions đã được cấu hình trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml), chạy khi push hoặc mở/cập nhật PR có nhánh đích `quangdh`. Hai job Laravel PHPUnit và React lint/test/build chạy song song, lưu báo cáo JUnit và bản build React trong 7 ngày. Xem [hướng dẫn CI, trigger và đọc kết quả](docs/CI_CD.md). Workflow hiện không có bước deploy.
+[Bảng đối chiếu test case với mã kiểm thử](docs/TEST_CASE_TRACEABILITY.md) nối mã `TC-*` trong bảng Excel với bài test Laravel, React và các bước cần quan sát khi demo.
+
+GitHub Actions đã được cấu hình trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml), chạy khi push vào `quangdh`, mở/cập nhật PR có nhánh đích `quangdh` hoặc chạy thủ công. Ba job kiểm tra Laravel PHPUnit, React lint/test/build và Docker với PostgreSQL/pgvector chạy song song. Báo cáo JUnit và bản build React được lưu trong 7 ngày. Khi cả ba job đạt, lượt push hoặc chạy thủ công trên `quangdh` tiếp tục deploy Render, kiểm tra API/đăng nhập/RAG, deploy Vercel và xác nhận đúng commit, nếu `STAGING_DEPLOY_ENABLED=true`. PR chỉ chạy kiểm tra. Xem [hướng dẫn CI/CD, trigger và đọc kết quả](docs/CI_CD.md).
 
 ### 17.1. Unit test
 
