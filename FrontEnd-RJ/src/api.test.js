@@ -31,7 +31,7 @@ function environment(t, handler) {
   return { values, calls }
 }
 
-test('reload verifies the user with Laravel and restores the current roles', async t => {
+test('TC-AUT-04 reload verifies the user with Laravel and restores the current roles', async t => {
   const currentUser = { ...user, fullName: 'Updated profile', roles: [{ name: 'TECHNICIAN' }] }
   const { values, calls } = environment(t, ({ url }) => response(url.endsWith('/login') ? tokens() : currentUser))
   const firstPage = await loadApi()
@@ -46,7 +46,7 @@ test('reload verifies the user with Laravel and restores the current roles', asy
   assert.equal(calls.filter(call => call.url.endsWith('/refresh')).length, 0)
 })
 
-test('an expired access token is refreshed only once during concurrent startup', async t => {
+test('TC-AUT-05 an expired access token is refreshed only once during concurrent startup', async t => {
   const { values, calls } = environment(t, ({ url, body }) => {
     if (url.endsWith('/me')) return response({ code: 'UNAUTHENTICATED' }, 401)
     assert.equal(body.refreshToken, 'refresh-old')
@@ -75,7 +75,7 @@ test('concurrent protected requests share refresh and persist the rotated pair',
   assert.equal(JSON.parse(values.get(key)).refreshToken, 'refresh-new')
 })
 
-test('revoked refresh tokens and disabled accounts clear stored credentials', async t => {
+test('TC-ADM-03 revoked refresh tokens and disabled accounts clear stored credentials', async t => {
   let disabled = false
   const { values } = environment(t, ({ url }) => {
     if (disabled) return response({ code: 'ACCOUNT_DISABLED' }, 403)
@@ -94,7 +94,7 @@ test('revoked refresh tokens and disabled accounts clear stored credentials', as
   assert.equal(values.has(key), false)
 })
 
-test('temporary outages preserve credentials for retry', async t => {
+test('TC-UI-02 temporary outages preserve credentials for retry', async t => {
   let offline = true
   const { values } = environment(t, () => {
     if (offline) throw new TypeError('network unavailable')
@@ -110,7 +110,7 @@ test('temporary outages preserve credentials for retry', async t => {
   assert.equal(api.getSession().user.id, user.id)
 })
 
-test('logout removes storage immediately and refresh during logout cannot restore it', async t => {
+test('TC-AUT-06 logout removes storage immediately and refresh during logout cannot restore it', async t => {
   let finishLogout
   const { values, calls } = environment(t, ({ url, options }) => {
     if (url.endsWith('/login')) return response(tokens())

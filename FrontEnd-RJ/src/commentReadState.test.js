@@ -7,7 +7,7 @@ function memoryStorage() {
   return { getItem: key => items.get(key) ?? null, setItem: (key, value) => items.set(key, value) }
 }
 
-test('read receipts survive reload and stay separate for each account and ticket', () => {
+test('TC-COM-03 read receipts survive reload and stay separate for each account and ticket', () => {
   const storage = memoryStorage()
   const receipt = commentReadState(2, '/tickets/4', storage)
   assert.equal(receipt.cursor, '0')
@@ -39,12 +39,15 @@ test('corrupt or blocked storage cannot break reading comments', () => {
   assert.equal(receipt.cursor, '20')
 })
 
-test('list and detail share the same in-memory receipt when tab storage is unavailable', () => {
+test('TC-COM-02 and TC-COM-03 opening a list preserves the cursor and list and detail share later reads', () => {
+  const listBeforeReading = ticketCommentReadState('shared-test-user', '/tickets/4')
+  assert.equal(listBeforeReading.cursor, '0')
   const detail = ticketCommentReadState('shared-test-user', '/tickets/4')
   detail.markRead('42')
   const list = ticketCommentReadState('shared-test-user', '/tickets/4')
   assert.equal(list.cursor, '42')
   assert.equal(list, detail)
+  assert.equal(listBeforeReading.cursor, '42')
   assert.equal(ticketCommentReadState('another-test-user', '/tickets/4').cursor, '0')
   assert.equal(ticketCommentReadState('shared-test-user', '/tickets/5').cursor, '0')
 })
