@@ -123,6 +123,7 @@ def check_api(local):
     frontend = origin('STAGING_WEB_ORIGIN')
     api = f'{base}/api/v1'
     wait_for_health(base)
+    request(f'{base}/', 'Laravel homepage', as_json=False)
 
     cors = request(f'{api}/auth/login', 'CORS preflight', method='OPTIONS', expected=(200, 204), as_json=False,
                    headers={'Origin': frontend, 'Access-Control-Request-Method': 'POST',
@@ -145,7 +146,7 @@ def check_api(local):
     finally:
         request(f'{api}/auth/logout', 'Revoke smoke session', headers=headers,
                 payload={'refreshToken': session['refreshToken']})
-    print('API smoke passed: health, CORS, sign-in, profile, ticket list and sourced RAG answer.', flush=True)
+    print('API smoke passed: health, homepage, CORS, sign-in, profile, ticket list and sourced RAG answer.', flush=True)
 
 
 def check_frontend():

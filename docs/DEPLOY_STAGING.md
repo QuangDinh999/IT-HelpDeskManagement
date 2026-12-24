@@ -92,6 +92,28 @@ Trong repository, tạo environment **`staging`**, giới hạn nhánh deploy l�
 
 Thêm **repository variable** `STAGING_DEPLOY_ENABLED=true` sau khi các mục trên hoàn tất. Mật khẩu database và khóa ứng dụng ở Render Environment. GitHub chỉ dùng token deploy và thông tin tài khoản smoke test.
 
+### Thiết lập cho project demo hiện tại
+
+Mở [environment staging trên GitHub](https://github.com/QuangDinh999/IT-HelpDeskManagement/settings/environments/31742781551/edit). Các variable công khai dùng cho bản demo này như sau.
+
+| Variable | Giá trị |
+|---|---|
+| `RENDER_SERVICE_ID` | `srv-dcls29ss728c7382h3m0` |
+| `STAGING_API_ORIGIN` | `https://it-helpdesk-api-quangdh.onrender.com` |
+| `STAGING_WEB_ORIGIN` | `https://it-helpdesk-quangdh.vercel.app` |
+| `VERCEL_ORG_ID` | `team_PwyXC4sc0SLhONeZoQxhtzJk` |
+| `VERCEL_PROJECT_ID` | `prj_Q3sGn9WjOvZ3KJYWVRtR0fRSMgpN` |
+
+Trong **Environment secrets**, bấm **Add environment secret** cho từng mục.
+
+1. Tạo `RENDER_API_KEY` từ [Render Account Settings](https://dashboard.render.com/u/settings?add-api-key=). Đặt tên `helpdesk-quangdh-cd`, chọn **My Workspace**, cấp quyền **Services → Read** và **Deploys → Run**. Dán giá trị vào secret cùng tên trên GitHub. [Hướng dẫn quyền API key Render](https://render.com/docs/api-keys#deploys)
+2. Tạo `VERCEL_TOKEN` từ [Vercel Tokens](https://vercel.com/account/settings/tokens). Đặt tên `helpdesk-quangdh-cd`, chọn workspace **IT-HelpdeskManagement** và giới hạn project **it-helpdesk-demo** khi giao diện hỗ trợ. Dán giá trị vào secret cùng tên trên GitHub. [Hướng dẫn Vercel với CI](https://vercel.com/docs/git/external-pipelines)
+3. Đặt `SMOKE_LOGIN=admin` và `SMOKE_PASSWORD` bằng mật khẩu admin đã kiểm tra đăng nhập thành công trên bản demo. `HELPDESK_ADMIN_PASSWORD` dùng để tạo tài khoản lần đầu. Khi thay mật khẩu tài khoản qua ứng dụng, cập nhật `SMOKE_PASSWORD` cho khớp.
+
+Sau khi đủ bốn secret, bật repository variable `STAGING_DEPLOY_ENABLED=true` trong **Settings → Secrets and variables → Actions → Variables**. Vào **Actions → Helpdesk CI → Run workflow**, chọn `quangdh` và chạy. Lượt chạy này kiểm thử lại commit đã chọn trước khi deploy. Đối chiếu cả bốn job thành công, Summary ghi đúng SHA và `/release.json` trên domain demo có cùng SHA. Các lần push tiếp theo lên `quangdh` chạy cùng luồng tự động.
+
+Giữ **Root Directory** của project Vercel là `FrontEnd-RJ`, framework **Vite**. CI build từ source và đọc `FrontEnd-RJ/vercel.json`. Gói ZIP phục vụ deploy thủ công có cấu hình riêng cho các file đã build.
+
 Mỗi lượt push đã qua CI build gói Vercel trước. Nếu gói build đạt, GitHub gửi SHA sang Render, đợi đúng commit là `live` và chạy smoke API gồm `/up`, CORS, đăng nhập, `/auth/me`, danh sách ticket, RAG và đăng xuất. Tiếp đó GitHub phát hành gói Vercel và đọc `/release.json` ở địa chỉ demo để đối chiếu SHA. Kết quả ghi trong Summary của GitHub Actions.
 
 Nếu job deploy thất bại sau khi Render đã `live`, xem bước nào hỏng và kiểm tra hai dashboard trước khi thử lại. Hai dịch vụ có lịch sử deploy riêng. Khi cần rollback một bản có migration, kiểm tra phiên bản schema còn tương thích với code cũ. Ưu tiên migration tương thích ngược để frontend đang phục vụ vẫn gọi được backend trong lúc phát hành.
